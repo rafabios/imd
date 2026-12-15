@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import Path
+from shutil import which
 
 from PyInstaller.utils.hooks import collect_submodules
 
@@ -15,6 +16,11 @@ datas = [
 ffmpeg_dir = project_root / "vendor" / "ffmpeg"
 if ffmpeg_dir.exists():
     datas.append((str(ffmpeg_dir), "vendor/ffmpeg"))
+
+deno = which("deno")
+if deno:
+    datas.append((deno, "vendor/deno"))
+    datas.append((str(project_root / "packaging" / "deno-LICENSE.md"), "vendor/deno"))
 
 hiddenimports = []
 for package in ("yt_dlp", "mutagen", "librosa", "openpyxl"):

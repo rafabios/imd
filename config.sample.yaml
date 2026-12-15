@@ -63,11 +63,9 @@ ytdlp:
   spectral_cutoff_hz: 17000 # corte abaixo desta frequencia pode ser suspeito
   spectral_drop_db: 20 # queda minima entre bandas para considerar corte rigido
   spectral_seconds: 60 # trecho inicial usado na verificacao rapida
-  player_client: "android"
-  player_clients:
-    - "android"
-    - "web"
-    - "ios"
+  # "default" deixa o yt-dlp escolher clientes compatíveis com o YouTube.
+  player_client: "default"
+  player_clients: []
   concurrent_fragments: 8
   extractor_retries: 3
   remote_components:

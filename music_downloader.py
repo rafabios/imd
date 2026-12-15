@@ -138,7 +138,7 @@ AUTO_TAG_AFTER_DOWNLOAD = config_bool("audio.auto_tag_after_download", False)
 AUTO_TAG_FORCE = config_bool("audio.auto_tag_force", False)
 
 YTDLP_FORMAT = config_str("ytdlp.format", "bestaudio[ext=m4a]/bestaudio[ext=mp4]/bestaudio/best")
-YTDLP_PLAYER_CLIENT = config_str("ytdlp.player_client", "android")
+YTDLP_PLAYER_CLIENT = config_str("ytdlp.player_client", "default")
 YTDLP_PLAYER_CLIENTS = config_list("ytdlp.player_clients", [])
 YTDLP_CONCURRENT_FRAGMENTS = config_int("ytdlp.concurrent_fragments", 8)
 YTDLP_REMOTE_COMPONENTS = config_list("ytdlp.remote_components", ["ejs:github"])
@@ -305,22 +305,23 @@ def safe_name(s: str) -> str:
         s = s[:145].rstrip(". ") + "-" + digest
     return s or "Sem_Nome"
 
-SPOTIFY_ENTITY_TYPES = ("playlist", "artist")
+SPOTIFY_ENTITY_TYPES = ("playlist", "artist", "album", "track")
+SPOTIFY_PUBLIC_URL = re.compile(
+    r"https?://open\.spotify\.com/(?:intl-[a-z]{2}/)?(?:embed/)?"
+    r"(playlist|artist|album|track)/([A-Za-z0-9]+)/?(?:[?#].*)?",
+    re.I,
+)
 
 def spotify_detect_entity_type(url: str) -> str:
-    url = (url or "").strip().lower()
-    if "/artist/" in url:
-        return "artist"
-    if "/playlist/" in url:
-        return "playlist"
-    return ""
+    match = SPOTIFY_PUBLIC_URL.fullmatch((url or "").strip())
+    return match.group(1).lower() if match else ""
 
 def is_spotify_url(v: str) -> bool:
-    return isinstance(v, str) and "open.spotify.com" in v and any(f"/{t}/" in v for t in SPOTIFY_ENTITY_TYPES)
+    return isinstance(v, str) and bool(spotify_detect_entity_type(v))
 
 def normalize_spotify_url(url: str) -> str:
     url = (url or "").strip()
-    m = re.search(r"https?://open\.spotify\.com/(?:intl-[a-z]{2}/)?(?:embed/)?(playlist|artist)/([A-Za-z0-9]+)", url, flags=re.I)
+    m = SPOTIFY_PUBLIC_URL.fullmatch(url)
     if not m:
         return url
     return f"https://open.spotify.com/{m.group(1).lower()}/{m.group(2)}"
@@ -344,6 +345,8 @@ def track_id(artist: str, title: str, genero: str) -> str:
 
 def spotify_entity_history_id(url: str) -> str:
     entity_type = spotify_detect_entity_type(url) or "spotify"
+    if entity_type == "track":
+        return f"SPOTIFY_TRACK:{normalize_spotify_url(url)}"
     return f"{entity_type.upper()}:{normalize_spotify_url(url)}"
 
 def playlist_id(url: str) -> str:
@@ -372,7 +375,7 @@ def save_history(hist: Set[str]) -> None:
     sorted_hist = sorted(hist)
     save_lines_atomic(HISTORICO_FILE, sorted_hist)
     save_lines_atomic(TRACKS_HISTORY_FILE, [x for x in sorted_hist if x.startswith("TRACK:")])
-    save_lines_atomic(SPOTIFY_HISTORY_FILE, [x for x in sorted_hist if x.startswith(("PLAYLIST:", "ARTIST:"))])
+    save_lines_atomic(SPOTIFY_HISTORY_FILE, [x for x in sorted_hist if x.startswith(("PLAYLIST:", "ARTIST:", "ALBUM:", "SPOTIFY_TRACK:"))])
     save_lines_atomic(FILES_HISTORY_FILE, [x for x in sorted_hist if x.startswith("FILE:")])
 
 def save_baixados(lista: List[str]) -> None:
@@ -479,6 +482,15 @@ def youtube_source_progress_hook(event: Dict[str, Any]) -> None:
         )
 
 
+def yt_dlp_js_runtimes() -> Dict[str, Dict[str, str]]:
+    deno_name = "deno.exe" if sys.platform == "win32" else "deno"
+    resource_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    bundled_deno = resource_root / "vendor" / "deno" / deno_name
+    deno = str(bundled_deno) if bundled_deno.is_file() else shutil.which("deno")
+    node = shutil.which("node")
+    return {name: {"path": path} for name, path in (("deno", deno), ("node", node)) if path}
+
+
 def yt_dlp_opts(folder: str, base: str, use_browser_cookies: bool = True) -> dict:
     outtmpl = os.path.join(folder, base + ".%(ext)s")
     postprocessors = []
@@ -497,18 +509,26 @@ def yt_dlp_opts(folder: str, base: str, use_browser_cookies: bool = True) -> dic
         "no_warnings": not YTDLP_VERBOSE,
         "noplaylist": True,
         "extract_flat": "in_playlist",
-        "ignoreerrors": True,
+        "ignoreerrors": False,
         "retries": 3,
         "fragment_retries": 3,
         "extractor_retries": YTDLP_EXTRACTOR_RETRIES,
         "concurrent_fragment_downloads": YTDLP_CONCURRENT_FRAGMENTS,
-        "extractor_args": {"youtube": {"player_client": YTDLP_PLAYER_CLIENTS or [YTDLP_PLAYER_CLIENT]}},
         "postprocessors": postprocessors,
         "progress_hooks": [youtube_source_progress_hook],
         "embed_metadata": EMBED_METADATA,
         "add_metadata": EMBED_METADATA,
         "embed_thumbnail": EMBED_THUMBNAIL,
     }
+
+    clients = [client.lower() for client in (YTDLP_PLAYER_CLIENTS or [YTDLP_PLAYER_CLIENT]) if client]
+    # Old IMD configs pinned Android, or Android/Web/iOS, which can now return only storyboards.
+    if set(clients) not in (set(), {"default"}, {"android"}, {"android", "web", "ios"}):
+        opts["extractor_args"] = {"youtube": {"player_client": clients}}
+
+    js_runtimes = yt_dlp_js_runtimes()
+    if js_runtimes:
+        opts["js_runtimes"] = js_runtimes
 
     if use_browser_cookies and not YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN and YTDLP_COOKIES_FROM_BROWSER and YTDLP_COOKIES_FROM_BROWSER.lower() not in ("0", "none", "off", "false", "no"):
         opts["cookiesfrombrowser"] = (YTDLP_COOKIES_FROM_BROWSER,)
@@ -561,6 +581,11 @@ def convert_existing_to_mp3(source_path: str) -> Optional[str]:
     return destination
 
 def build_search_queries(artist: str, title: str) -> List[str]:
+    if not artist and title:
+        phrase = title.replace('"', "").strip()
+        queries = [f'"{phrase}" song', title] if phrase else [title]
+        return queries[:max(1, YTDLP_SEARCH_QUERY_LIMIT)]
+
     terms = YTDLP_SEARCH_TERMS or [""]
     title_key = normalize_loose(title)
     default_priority = {
@@ -777,7 +802,7 @@ def _contains_normalized_phrase(text: str, phrase: str) -> bool:
 
 
 def _youtube_variant_penalty(candidate_text: str, requested_title: str) -> int:
-    requested = normalize_loose(requested_title)
+    requested = normalize_loose(re.sub(r"[()]", " ", requested_title))
     markers = {
         "karaoke": 100,
         "cover": 80,
@@ -864,6 +889,7 @@ def choose_youtube_candidates(
 ) -> List[Dict[str, Any]]:
     search_count = max(1, YTDLP_SEARCH_RESULTS)
     candidates: Dict[str, Dict[str, Any]] = {}
+    title_only = normalize_loose(title) if not artist else ""
     for query in queries:
         try:
             info = ydl.extract_info(f"ytsearch{search_count}:{query}", download=False)
@@ -873,6 +899,10 @@ def choose_youtube_candidates(
         for raw_entry in (info or {}).get("entries") or []:
             if not isinstance(raw_entry, dict):
                 continue
+            if not artist and (not title_only or not _contains_normalized_phrase(
+                normalize_loose(raw_entry.get("title") or ""), title_only
+            )):
+                continue
             url = _youtube_entry_url(raw_entry)
             if not url:
                 continue
@@ -881,6 +911,12 @@ def choose_youtube_candidates(
                 candidates[url] = dict(raw_entry)
 
     ranked = list(candidates.values())
+    if not artist:
+        unmarked = [
+            entry for entry in ranked
+            if not _youtube_variant_penalty(normalize_loose(re.sub(r"[()]", " ", entry.get("title") or "")), title)
+        ]
+        ranked = unmarked or ranked
     for entry in ranked:
         entry["_imd_score"] = score_youtube_entry(entry, artist, title)
     ranked.sort(
@@ -952,7 +988,7 @@ def run_youtube_track(
     if not dry_run:
         os.makedirs(folder, exist_ok=True)
 
-    base = safe_name(f"{artist} - {title}")
+    base = safe_name(f"{artist} - {title}" if artist else title)
     preferred_ext = f".{AUDIO_FORMAT}" if AUDIO_FORMAT else None
     existing = find_downloaded_file(folder, base, preferred_ext=preferred_ext)
     if AUDIO_FORMAT == "mp3" and existing and Path(existing).suffix.lower() != ".mp3":
@@ -1211,6 +1247,20 @@ def spotify_parse_embed_tracklist(next_data: Dict[str, Any]) -> Dict[str, Any]:
         "count": len(tracks),
     }
 
+def spotify_parse_single_track(next_data: Dict[str, Any]) -> Dict[str, Any]:
+    data = (((next_data.get("props") or {}).get("pageProps") or {}).get("state") or {}).get("data") or {}
+    track = data.get("entity") or {}
+    title = normalize_spotify_text(track.get("title") or track.get("name") or "")
+    names = [
+        normalize_spotify_text(artist.get("name"))
+        for artist in track.get("artists") or []
+        if isinstance(artist, dict)
+    ]
+    artist = ", ".join(name for name in names if name)
+    tracks = [{"artist": artist, "title": title, "album": ""}] if title and artist else []
+    return {"name": title, "uri": track.get("uri") or "", "tracks": tracks, "count": len(tracks)}
+
+
 def normalize_spotify_text(value: Any) -> str:
     text = html.unescape(str(value or ""))
     text = re.sub(r"<.*?>", "", text)
@@ -1348,18 +1398,18 @@ def spotify_embed_fetch_collection(url: str, force_refresh: bool = False, write_
     parsed = None
     next_data = spotify_extract_next_data(html_text)
     if next_data:
-        parsed = spotify_parse_embed_tracklist(next_data)
-        if not parsed or not parsed.get("tracks"):
+        parsed = spotify_parse_single_track(next_data) if entity_type == "track" else spotify_parse_embed_tracklist(next_data)
+        if entity_type in {"playlist", "artist"} and not parsed.get("tracks"):
             parsed = spotify_parse_tracklist_deep(next_data)
         log(f"Spotify parse __NEXT_DATA__: tracks={0 if not parsed else len(parsed.get('tracks') or [])}")
     else:
         log_error(f"[SPOTIFY_EMBED] __NEXT_DATA__ nao encontrado em {embed_url}")
 
-    if not parsed or not parsed.get("tracks"):
+    if entity_type in {"playlist", "artist"} and (not parsed or not parsed.get("tracks")):
         parsed = spotify_parse_embed_tracklist_from_html(html_text)
         log(f"Spotify parse HTML fallback: tracks={len(parsed.get('tracks') or [])}")
 
-    if not parsed.get("tracks"):
+    if not parsed or not parsed.get("tracks"):
         log_error(f"[SPOTIFY_EMBED] trackList empty: {embed_url} | html_bytes={len(html_text)}")
         return None
 
@@ -1406,7 +1456,7 @@ def run_spotify_playlist(
     entity_type_for_stats = spotify_detect_entity_type(norm_url)
     if entity_type_for_stats == "artist":
         stats["artists"] = 1
-    else:
+    elif entity_type_for_stats == "playlist":
         stats["playlists"] = 1
 
     if SPOTIFY_MODE in ("OFF", "YOUTUBE_ONLY"):
@@ -1420,7 +1470,7 @@ def run_spotify_playlist(
         return stats
 
     if pid in hist and not reescan_list:
-        log(f"Spotify playlist ja processada: {norm_url}")
+        log(f"Link do Spotify ja processado: {norm_url}")
         stats["history"] += 1
         return stats
 
@@ -1473,13 +1523,14 @@ def run_spotify_playlist(
             dry_run=dry_run,
         )
         if status == "downloaded" and out:
+            album = item.get("album") or (collection.get("name") if entity_type_for_stats != "track" else "") or ""
             baixados.append(out)
             downloaded_items.append({
                 "path": out,
                 "meta": {
                     "artist": artist,
                     "title": title,
-                    "album": (item.get("album") or collection.get("name") or "").strip(),
+                    "album": album.strip(),
                     "genre": genero,
                 },
             })
@@ -1502,7 +1553,7 @@ def run_spotify_playlist(
     elif count_failed:
         log(f"Playlist nao marcada como concluida porque houve falhas: {norm_url} | falhas={count_failed}")
 
-    entity_label = "artista" if (collection.get("entity_type") == "artist") else "playlist"
+    entity_label = {"artist": "artista", "album": "álbum", "track": "faixa"}.get(entity_type_for_stats, "playlist")
     extra = f" | ja_existentes={count_skip_existing}" if reescan_list else ""
     log(f"{entity_label.capitalize()} processado: {collection.get('name') or norm_url} | novas={count_ok}{extra} | historico={count_skip_history} | dry_run={count_dry_run} | falhas={count_failed} | total_indexadas={collection.get('count', 0)}")
     stats["new"] += count_ok
@@ -1869,7 +1920,6 @@ def download_audio_url(url: str, audio_format: str, destination: str, name: str 
     opts.update({
         "format": "bestaudio/best",
         "extract_flat": False,
-        "ignoreerrors": False,
         "noplaylist": True,
         "overwrites": False,
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": audio_format,
@@ -1884,8 +1934,16 @@ def download_audio_url(url: str, audio_format: str, destination: str, name: str 
                 completed.append(path)
     opts["postprocessor_hooks"] = [record_output]
     log(f"Baixando áudio do link em {audio_format.upper()} para {folder}")
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+    except yt_dlp.utils.DownloadError as error:
+        if "requested format is not available" in str(error).lower():
+            raise RuntimeError(
+                "A fonte não forneceu um formato de áudio compatível. "
+                "Se for um link do YouTube, confira se o IMD e o Deno estão atualizados."
+            ) from error
+        raise RuntimeError(f"Não foi possível baixar o áudio: {error}") from error
     if not info or info.get("_type") in {"playlist", "multi_video"}:
         raise RuntimeError("Use um link de áudio individual.")
     hist = load_history()
@@ -1940,7 +1998,7 @@ def main():
         run_conversion_mode()
         return
 
-    if not input_file and not GOOGLE_SHEET_CSV:
+    if not input_file and not only_url and not GOOGLE_SHEET_CSV:
         raise RuntimeError("google_sheet_csv nao foi definido no config.yaml")
 
     if AUDIO_FORMAT == "mp3" and not bundled_ffmpeg_dir():
@@ -1949,7 +2007,7 @@ def main():
     log("Starting...")
     log(f"Modo reescan playlists/artistas: {'SIM' if reescan_list else 'NAO'}")
     log(f"Modo teste sem baixar: {'SIM' if dry_run else 'NAO'}")
-    log(f"Entrada: {input_file or GOOGLE_SHEET_CSV}")
+    log(f"Entrada: {only_url or input_file or GOOGLE_SHEET_CSV}")
     log(f"Pastas: music={MUSIC_DIR} | state={STATE_DIR}")
     if YTDLP_COOKIES_FROM_BROWSER:
         log(f"yt-dlp cookies do navegador: {YTDLP_COOKIES_FROM_BROWSER}")
@@ -1958,14 +2016,16 @@ def main():
     downloaded_items: List[Dict[str, Any]] = []
     run_stats = new_run_stats()
 
-    df = pd.read_csv(input_file or GOOGLE_SHEET_CSV)
     if only_url:
         df = pd.DataFrame([{"Artista": only_url, "Musica": "", "(opcional) Tag/Genero": ""}])
-    elif row_selection:
+    else:
+        df = pd.read_csv(input_file or GOOGLE_SHEET_CSV)
+
+    if not only_url and row_selection:
         selected_rows = parse_row_selection(row_selection, total_rows=len(df))
         if selected_rows is not None:
             df = df.iloc[[row_number - 1 for row_number in selected_rows]]
-    elif only_row:
+    elif not only_url and only_row:
         row_number = int(only_row)
         if row_number < 1 or row_number > len(df):
             raise RuntimeError(f"only_row fora do intervalo: {row_number} (planilha tem {len(df)} linhas)")
@@ -1996,9 +2056,9 @@ def main():
             artist = "" if is_nan(artist) else str(artist).strip()
             title = "" if is_nan(title) else str(title).strip()
 
-            if not artist or not title:
+            if not title:
                 run_stats["ignored_rows"] += 1
-                log_error(f"[SHEET] Row {idx+1} ignored: missing Artista/Musica and not Spotify URL.")
+                log_error(f"[SHEET] Row {idx+1} ignored: missing Musica and not Spotify URL.")
                 continue
 
             run_stats["manual_tracks"] += 1

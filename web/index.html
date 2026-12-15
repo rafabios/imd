@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>IMD Insane Music Downloader</title>
-    <link rel="stylesheet" href="/styles.css?v=20260812-audio-analysis2" />
+    <link rel="stylesheet" href="/styles.css?v=quick-download" />
   </head>
   <body>
     <div class="app-shell">
@@ -25,11 +25,12 @@
           <button class="sidebar-action tag-action" type="button" data-tag-music>Tagear Músicas</button>
           <button class="sidebar-action folder-action" type="button" data-open-music-folder>Pasta de Musicas</button>
         </div>
-        <nav class="nav-list" aria-label="Areas">
-          <a class="active" href="#dashboard">Inicio</a>
-          <a href="#config">Configuracoes</a>
-          <a href="#conversion">Conversao</a>
-          <a href="#analysis">Analise</a>
+        <button id="mobile-nav-toggle" class="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
+        <nav id="main-nav" class="nav-list" aria-label="Áreas">
+          <a class="active" href="#dashboard">Início</a>
+          <a href="#config">Configurações</a>
+          <a href="#conversion">Conversão</a>
+          <a href="#analysis">Análise</a>
           <a href="#download">Baixar áudio</a>
           <a href="#youtube">Download YouTube</a>
           <a href="#spotify">Spotify</a>
@@ -39,7 +40,7 @@
           <a href="#import">Importar listas</a>
           <a href="#tasks">Fila</a>
           <a href="#environment">Ambiente</a>
-          <a href="#history">Historico</a>
+          <a href="#history">Histórico</a>
         </nav>
       </aside>
 
@@ -48,44 +49,59 @@
           <div>
             <p class="eyebrow">Painel local</p>
             <h1>IMD Insane Music Downloader</h1>
-            <p class="hero-copy">Seu áudio, do link à produção.</p>
           </div>
           <div id="health" class="status-pill">Carregando</div>
         </header>
 
         <section id="dashboard" class="home-section">
-          <article class="panel start-panel">
-            <div class="panel-heading">
-              <p class="eyebrow">Comecar</p>
-              <h2>Ações rápidas</h2>
+          <article class="quick-download">
+            <div class="quick-heading">
+              <h2>Download rápido</h2>
+              <p id="quick-download-help">Cole um link ou digite o nome da música. Se souber o artista, use <strong>Artista – Música</strong>.</p>
             </div>
-            <div class="start-actions">
-              <button class="start-action spotify-action" type="button" data-download-shortcut="spotify_playlist">
-                <span>Spotify</span>
-                <small>Playlist ou artista</small>
-              </button>
-              <button class="start-action youtube-action" type="button" data-download-shortcut="audio_link">
-                <span>Baixar áudio</span>
-                <small>Baixe o áudio de um vídeo</small>
-              </button>
-              <button class="start-action youtube-action" type="button" data-download-shortcut="youtube_search">
-                <span>Download YouTube</span>
-                <small>Procure uma música pelo nome</small>
-              </button>
-              <button class="start-action soundcloud-action" type="button" data-download-shortcut="soundcloud_link">
-                <span>Download SoundCloud</span>
-                <small>Cole o link de uma faixa</small>
-              </button>
-              <button class="start-action analysis-action" type="button" data-open-analysis>
+            <form id="quick-download-form" class="quick-form">
+              <label for="quick-download-input">Link ou nome da música</label>
+              <div class="quick-entry">
+                <input id="quick-download-input" type="text" placeholder="Ex.: Astrix – Life System" maxlength="2048"
+                  autocomplete="off" spellcheck="false" aria-describedby="quick-download-help" required />
+                <button id="quick-download-submit" type="submit">Baixar <span aria-hidden="true">↓</span></button>
+              </div>
+            </form>
+            <div class="quick-sources">
+              <span class="source-youtube">YouTube</span>
+              <span class="source-soundcloud">SoundCloud</span>
+              <span class="source-spotify">Spotify</span>
+            </div>
+            <p class="quick-note">Spotify usa o título e o artista para encontrar o áudio no YouTube.</p>
+            <div id="quick-download-error" class="quick-error" role="alert" hidden></div>
+          </article>
+
+          <article id="home-download-task" class="panel home-transfer" hidden>
+            <div>
+              <h2>Último download</h2>
+              <p id="home-download-status" role="status" aria-atomic="true"></p>
+            </div>
+            <div class="home-transfer-actions">
+              <button id="quick-download-cancel" class="secondary-button" type="button" hidden>Cancelar</button>
+              <a id="home-download-details" href="#download">Ver detalhes <span aria-hidden="true">↗</span></a>
+            </div>
+          </article>
+
+          <article class="panel home-tools">
+            <div class="panel-heading">
+              <h2>Ferramentas da biblioteca</h2>
+            </div>
+            <div class="home-tool-grid">
+              <button class="home-tool tool-analysis" type="button" data-open-analysis>
                 <span>Análise de Música</span>
                 <small>Decibéis e qualidade técnica</small>
               </button>
-              <button class="start-action tag-action" type="button" data-tag-music>
-                <span>Tagear Músicas</span>
+              <button class="home-tool tool-tags" type="button" data-tag-music>
+                <span>Editar tags</span>
                 <small>Preencher metadados da pasta</small>
               </button>
-              <button class="start-action folder-action" type="button" data-open-music-folder>
-                <span>Pasta de Musicas</span>
+              <button class="home-tool tool-folder" type="button" data-open-music-folder>
+                <span>Pasta de Músicas</span>
                 <small>Abrir downloads</small>
               </button>
             </div>
@@ -93,16 +109,14 @@
 
           <article class="panel status-panel">
             <div class="panel-heading">
-              <p class="eyebrow">Resumo</p>
-              <h2>Estado atual</h2>
+              <h2>Resumo da biblioteca</h2>
             </div>
             <div id="summary" class="metric-grid"></div>
           </article>
 
           <article class="panel status-panel">
             <div class="panel-heading">
-              <p class="eyebrow">Saude</p>
-              <h2>Configuracao</h2>
+              <h2>Configuração</h2>
             </div>
             <ul id="validation" class="message-list"></ul>
           </article>
@@ -243,6 +257,7 @@
               <option value="all">Todos</option>
               <option value="playlist">Playlists</option>
               <option value="artist">Artistas</option>
+              <option value="spotify">Faixas e álbuns do Spotify</option>
               <option value="manual">Manuais</option>
               <option value="empty">Vazios</option>
             </select>
@@ -542,6 +557,6 @@
       </main>
     </div>
 
-    <script src="/app.js?v=20260812-audio-analysis2"></script>
+    <script src="/app.js?v=quick-download"></script>
   </body>
 </html>

@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Tag da release a publicar quando rodar manualmente"
         required: true
-        default: "v1.1.1"
+        default: "v1.2.0"
       publish_release:
         description: "Publicar os DMGs no GitHub Releases"
         required: true
@@ -89,6 +89,11 @@ jobs:
           node --test tests/web_config_sync.test.js
           python -m py_compile app_server.py music_downloader.py imd_launcher.py imd_paths.py google_sheets.py audio_analysis.py
 
+      - name: Set up Deno for YouTube
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.9"
+
       - name: Build macOS app
         run: |
           pyinstaller packaging/IMD-macos.spec --noconfirm --clean
@@ -99,10 +104,13 @@ jobs:
           codesign --verify --deep --strict --verbose=2 dist/IMD.app
           bundled_ffmpeg="$(find dist/IMD.app -type f -name ffmpeg -print -quit)"
           bundled_ffprobe="$(find dist/IMD.app -type f -name ffprobe -print -quit)"
+          bundled_deno="$(find dist/IMD.app -type f -name deno -print -quit)"
           test -n "$bundled_ffmpeg"
           test -n "$bundled_ffprobe"
+          test -n "$bundled_deno"
           "$bundled_ffmpeg" -version
           "$bundled_ffprobe" -version
+          "$bundled_deno" --version
 
       - name: Smoke test macOS app
         shell: bash

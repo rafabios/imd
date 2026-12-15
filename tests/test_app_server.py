@@ -999,6 +999,56 @@ def test_http_import_preview_endpoint():
     assert payload["rows"][0]["title"] == "T"
 
 
+@pytest.mark.parametrize(("value", "provider"), [
+    ("youtu.be/5MpyRhB83OE", "youtube"),
+    ("https://youtube.com/shorts/5MpyRhB83OE", "youtube"),
+    ("https://on.soundcloud.com/example", "soundcloud"),
+])
+def test_quick_download_dispatches_audio_links(monkeypatch, value, provider):
+    monkeypatch.setattr(app_server, "read_yaml_file", lambda _: {"audio": {"format": "flac"}})
+    monkeypatch.setattr(app_server, "start_audio_download_task", lambda options: options)
+
+    result = app_server.start_quick_download(value)
+
+    assert result == {
+        "audio_provider": provider,
+        "audio_url": value if value.startswith("https://") else f"https://{value}",
+        "audio_format": "flac",
+    }
+
+
+@pytest.mark.parametrize("entity", ["track", "album", "playlist", "artist"])
+def test_quick_download_canonicalizes_spotify_links(monkeypatch, entity):
+    monkeypatch.setattr(app_server, "start_rows_download_task", lambda rows, options: (rows, options))
+    spotify_id = "4PTG3Z6ehGkBFwjybzWkR8"
+    result = app_server.start_quick_download(f"https://open.spotify.com/intl-pt/embed/{entity}/{spotify_id}?si=x")
+
+    assert result == (
+        [{"Spotify Playlist (link)": f"https://open.spotify.com/{entity}/{spotify_id}"}],
+        {"tagmusic": False},
+    )
+
+
+@pytest.mark.parametrize(("value", "artist", "title"), [
+    ("Life System", "", "Life System"),
+    ("Astrix — Life System", "Astrix", "Life System"),
+    ("AC/DC", "", "AC/DC"),
+])
+def test_quick_download_accepts_titles_with_optional_artist(monkeypatch, value, artist, title):
+    monkeypatch.setattr(app_server, "start_rows_download_task", lambda rows, options: rows)
+    assert app_server.start_quick_download(value) == [{"Artista": artist, "Musica": title}]
+
+
+@pytest.mark.parametrize("value", [" ", "file:///tmp/song", "https://youtube.com.example/test", "https://open.spotify.com/show/example",
+                                    "https://user@youtube.com/watch?v=5MpyRhB83OE", "https://[", "https://youtube.com:bad/watch", "song\nother"])
+def test_quick_download_rejects_unsupported_input(monkeypatch, value):
+    def unexpected(*args):
+        pytest.fail("Invalid input should not start a task")
+    monkeypatch.setattr(app_server, "start_rows_download_task", unexpected)
+    monkeypatch.setattr(app_server, "start_audio_download_task", unexpected)
+    assert app_server.start_quick_download(value)["ok"] is False
+
+
 @pytest.mark.parametrize("url", ["file:///tmp/test", "https://youtube.com.evil.test/watch?v=abcdefghijk", "https://youtube.com/playlist?list=123", "https://youtube.com/@channel"])
 def test_audio_link_rejects_non_video_sources(url):
     result = app_server.start_download_task({"audio_url": url})

@@ -1,4 +1,14 @@
 const healthEl = document.querySelector("#health");
+const quickFormEl = document.querySelector("#quick-download-form");
+const quickInputEl = document.querySelector("#quick-download-input");
+const quickSubmitEl = document.querySelector("#quick-download-submit");
+const quickErrorEl = document.querySelector("#quick-download-error");
+const quickCancelEl = document.querySelector("#quick-download-cancel");
+const homeDownloadTaskEl = document.querySelector("#home-download-task");
+const homeDownloadStatusEl = document.querySelector("#home-download-status");
+const homeDownloadDetailsEl = document.querySelector("#home-download-details");
+let quickSubmitting = false;
+let downloadRunning = false;
 const summaryEl = document.querySelector("#summary");
 const validationEl = document.querySelector("#validation");
 const configFormEl = document.querySelector("#config-form");
@@ -130,7 +140,7 @@ const selectOptions = {
   "spotify.mode": ["EMBED", "INDEX_ONLY", "YOUTUBE_ONLY", "OFF"],
   "conversion.source_format": ["mp3", "m4a", "mp4", "flac", "wav", "ogg", "opus", "aac"],
   "conversion.destination_format": ["mp3", "m4a", "flac", "wav", "ogg", "opus", "aac"],
-  "ytdlp.player_client": ["android", "web", "ios"],
+  "ytdlp.player_client": ["default", "android", "web", "ios"],
   "ytdlp.cookies_from_browser": ["", "edge", "chrome", "firefox", "off"],
 };
 
@@ -531,6 +541,12 @@ function renderConversionTask(task) {
 }
 
 function renderDownloadTask(task) {
+  const running = ["pending", "running", "canceling"].includes(task?.status);
+  downloadRunning = running;
+  quickSubmitEl.disabled = quickSubmitting || running;
+  homeDownloadTaskEl.hidden = !task;
+  quickCancelEl.hidden = !running;
+  quickCancelEl.disabled = task?.status === "canceling";
   if (!task) {
     activeDownloadTaskId = null;
     downloadStatusEl.textContent = "Sem tarefa";
@@ -545,6 +561,17 @@ function renderDownloadTask(task) {
 
   activeDownloadTaskId = task.id;
   downloadStatusEl.textContent = ({ pending: "Na fila", running: "Baixando", canceling: "Parando", canceled: "Cancelado", succeeded: "Concluído", failed: "Falhou", interrupted: "Interrompido" })[task.status] || task.status;
+  const { new: added, existing, history, failed } = task.progress || {};
+  let homeStatus = downloadStatusEl.textContent;
+  if (task.status === "succeeded" && failed > 0) {
+    homeStatus = added > 0 ? `${added} baixada(s) · ${failed} com falha` : "Nenhum download concluído";
+  } else if (task.status === "succeeded" && added > 0) {
+    homeStatus = `${added} música(s) baixada(s)`;
+  } else if (task.status === "succeeded" && (existing > 0 || history > 0)) {
+    homeStatus = "Música já baixada ou registrada no histórico";
+  }
+  if (homeDownloadStatusEl.textContent !== homeStatus) homeDownloadStatusEl.textContent = homeStatus;
+  homeDownloadStatusEl.dataset.state = failed > 0 ? "failed" : task.status;
   document.querySelector("#audio-feedback").textContent = ({
     succeeded: "Processamento concluído. Confira o destino nos detalhes abaixo.",
     failed: "Não foi possível concluir. Abra os detalhes técnicos para ver o motivo.",
@@ -556,7 +583,6 @@ function renderDownloadTask(task) {
   renderTaskLog(downloadLogEl, downloadLogs, downloadLogFilterEl.value);
   renderProgress(task.progress || {});
 
-  const running = ["pending", "running", "canceling"].includes(task.status);
   startDownloadEl.disabled = running;
   cancelDownloadEl.disabled = !running;
   tagMusicEls.forEach((button) => { button.disabled = running; });
@@ -1098,6 +1124,32 @@ async function startTagMusic() {
   }
 }
 
+async function startQuickDownload(event) {
+  event.preventDefault();
+  if (quickSubmitting || downloadRunning) return;
+  quickSubmitting = true;
+  quickSubmitEl.disabled = true;
+  quickErrorEl.hidden = true;
+  try {
+    const input = requireValue(quickInputEl, "Cole um link ou digite o nome da música.");
+    const response = await fetch("/api/download/quick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input }),
+    });
+    const data = await response.json();
+    if (data.task) renderDownloadTask(data.task);
+    if (!response.ok || !data.ok) throw new Error(data.error || "Não foi possível iniciar o download.");
+    if (quickInputEl.value.trim() === input) quickInputEl.value = "";
+  } catch (error) {
+    quickErrorEl.textContent = friendlyError(error);
+    quickErrorEl.hidden = false;
+  } finally {
+    quickSubmitting = false;
+    quickSubmitEl.disabled = downloadRunning;
+  }
+}
+
 function requireValue(input, message) {
   const value = input.value.trim();
   if (!value) throw new Error(message);
@@ -1252,6 +1304,7 @@ function renderCounts(target, counts) {
     ["Total", counts.total],
     ["Playlists", counts.playlist],
     ["Artistas", counts.artist],
+    ...(counts.spotify ? [["Faixas e álbuns do Spotify", counts.spotify]] : []),
     ["Manuais", counts.manual],
     ["Vazios", counts.empty],
   ];
@@ -1710,6 +1763,23 @@ analysisDropZoneEl.addEventListener("keydown", (event) => {
 });
 startDownloadEl.addEventListener("click", startDownload);
 cancelDownloadEl.addEventListener("click", cancelDownload);
+quickFormEl.addEventListener("submit", startQuickDownload);
+quickCancelEl.addEventListener("click", async () => {
+  quickCancelEl.disabled = true;
+  try {
+    await cancelDownload();
+  } catch (error) {
+    quickErrorEl.textContent = friendlyError(error);
+    quickErrorEl.hidden = false;
+    quickCancelEl.disabled = false;
+  }
+});
+homeDownloadDetailsEl.addEventListener("click", (event) => {
+  event.preventDefault();
+  showScreen("download");
+  document.querySelector(".download-details").open = true;
+  downloadStatusEl.scrollIntoView({ block: "center" });
+});
 testSpotifyLinkEl.addEventListener("click", testSpotifyLink);
 downloadSourceEl.addEventListener("change", updateDownloadSourcePanels);
 loadSheetEl.addEventListener("click", loadSheetPreview);
@@ -1805,7 +1875,7 @@ function showScreen(id) {
   const screens = [...document.querySelectorAll("main.content > section")];
   const downloadRoute = ["download", "youtube", "spotify", "soundcloud", "batches"].includes(id);
   if (downloadRoute) configureDownloadScreen(id);
-  const target = screens.find((screen) => screen.id === (downloadRoute ? "download" : id)) || screens.find((screen) => screen.id === "download");
+  const target = screens.find((screen) => screen.id === (downloadRoute ? "download" : id)) || screens.find((screen) => screen.id === "dashboard");
   const route = downloadRoute ? id : target.id;
   screens.forEach((screen) => { screen.hidden = screen !== target; });
   document.querySelectorAll(".nav-list a").forEach((link) => {
@@ -1815,14 +1885,19 @@ function showScreen(id) {
     else link.removeAttribute("aria-current");
   });
   if (location.hash !== `#${route}`) history.pushState(null, "", `#${route}`);
-  document.querySelector(".topbar h1").textContent = target.querySelector("h2")?.textContent || "IMD";
+  document.querySelector(".topbar h1").textContent = route === "dashboard" ? "Início" : target.querySelector("h2")?.textContent || "IMD";
+  document.querySelector("#mobile-nav-toggle").setAttribute("aria-expanded", "false");
   window.scrollTo({ top: 0 });
 }
+document.querySelector("#mobile-nav-toggle").addEventListener("click", (event) => {
+  const toggle = event.currentTarget;
+  toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+});
 document.querySelectorAll(".nav-list a").forEach((link) => {
   link.addEventListener("click", (event) => { event.preventDefault(); showScreen(link.hash.slice(1)); });
 });
 window.addEventListener("hashchange", () => showScreen(location.hash.slice(1)));
-showScreen(location.hash.slice(1) || "download");
+showScreen(location.hash.slice(1) || "dashboard");
 
 window.addEventListener("load", () => window.scrollTo({ top: 0 }));
 
