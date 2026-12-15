@@ -288,7 +288,8 @@ def update_task_progress_from_line(task: BackgroundTask, line: str) -> None:
                 task.progress[key] = int(match.group(1))
         task.progress["done"] = True
     if "Resumo:" in line:
-        for key, label in (("rows", "linhas"), ("playlists", "playlists"), ("artists", "artistas"), ("new", "novas"), ("existing", "existentes"), ("failed", "falhas")):
+        for key, label in (("rows", "linhas"), ("playlists", "playlists"), ("artists", "artistas"), ("new", "novas"),
+                           ("existing", "existentes"), ("history", "historico"), ("failed", "falhas")):
             match = re.search(label + r"=(\d+)", line)
             if match:
                 task.progress[key] = int(match.group(1))
@@ -633,6 +634,49 @@ def start_download_task(options: Dict[str, Any]) -> Dict[str, Any]:
     return {"ok": True, "task": task.snapshot()}
 
 
+def start_quick_download(value: str) -> Dict[str, Any]:
+    value = value.strip()
+    if not value or len(value) > 2048 or "\n" in value or "\r" in value:
+        return {"ok": False, "error": "Informe um link ou o nome de uma música por vez."}
+
+    # Accept pasted addresses without a scheme while keeping names like AC/DC valid.
+    looks_like_url = re.match(r"(?i)^(?:[\w+.-]+:/{2}|[\w.-]+\.[a-z]{2,}/|www\.)", value)
+    if looks_like_url:
+        try:
+            parsed = urlparse(value if "://" in value else "https://" + value)
+            if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password or parsed.port not in {None, 80, 443}:
+                raise ValueError
+        except ValueError:
+            return {"ok": False, "error": "Cole um link válido do YouTube, SoundCloud ou Spotify."}
+
+        if parsed.hostname in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
+                               "soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"}:
+            provider = "soundcloud" if parsed.hostname.endswith("soundcloud.com") else "youtube"
+            source_format = str((read_yaml_file(CONFIG_FILE).get("audio") or {}).get("format") or "").strip().lower()
+            return start_audio_download_task({
+                "audio_provider": provider,
+                "audio_url": parsed.geturl(),
+                "audio_format": source_format if source_format in {"mp3", "wav", "flac", "m4a"} else "mp3",
+            })
+
+        if parsed.hostname == "open.spotify.com":
+            match = re.fullmatch(r"/(?:intl-[a-z]{2}/)?(?:embed/)?(track|album|playlist|artist)/([A-Za-z0-9]{22})/?", parsed.path)
+            if not match:
+                return {"ok": False, "error": "Use um link de faixa, álbum, playlist ou artista do Spotify."}
+            kind, entity_id = match.groups()
+            return start_rows_download_task(
+                [{"Spotify Playlist (link)": f"https://open.spotify.com/{kind}/{entity_id}"}],
+                {"tagmusic": False},
+            )
+        return {"ok": False, "error": "Use um link do YouTube, SoundCloud ou Spotify."}
+
+    parts = re.split(r"\s+[-–—]\s+", value, maxsplit=1)
+    artist, title = parts if len(parts) == 2 else ("", value)
+    if not title.strip():
+        return {"ok": False, "error": "Informe o nome da música."}
+    return start_rows_download_task([{"Artista": artist.strip(), "Musica": title.strip()}], {"tagmusic": False})
+
+
 def resolve_soundcloud_link(url: str) -> str:
     for _ in range(5):
         parsed = urlparse(url)
@@ -742,11 +786,14 @@ def validate_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 def start_rows_download_task(rows: List[Dict[str, Any]], options: Dict[str, Any]) -> Dict[str, Any]:
     if not rows:
         return {"ok": False, "error": "Nenhuma linha selecionada."}
-    import_id = str(uuid.uuid4())
-    normalized = normalize_rows_for_import(rows)
-    csv_path = save_import_csv(import_id, normalized)
-    IMPORTS[import_id] = {"filename": "selected_rows.csv", "csv_path": str(csv_path), "counts": {"total": len(normalized)}}
-    return start_import_download_task(import_id, options)
+    with TASK_LOCK:
+        if current := active_task("download"):
+            return {"ok": False, "error": "Já existe um download em andamento.", "task": current.snapshot()}
+        import_id = str(uuid.uuid4())
+        normalized = normalize_rows_for_import(rows)
+        csv_path = save_import_csv(import_id, normalized)
+        IMPORTS[import_id] = {"filename": "selected_rows.csv", "csv_path": str(csv_path), "counts": {"total": len(normalized)}}
+        return start_import_download_task(import_id, options)
 
 
 def start_failure_retry_task(options: Dict[str, Any]) -> Dict[str, Any]:
@@ -990,6 +1037,8 @@ def classify_sheet_row(row: Dict[str, str]) -> str:
         return "playlist"
     if "open.spotify.com/artist/" in spotify_url:
         return "artist"
+    if re.match(r"^https://open\.spotify\.com/(?:track|album)/", spotify_url):
+        return "spotify"
     if artist or title:
         return "manual"
     return "empty"
@@ -1137,6 +1186,20 @@ class AppHandler(BaseHTTPRequestHandler):
                 payload = self.read_json_body()
                 result = start_download_task(payload.get("options") or {})
                 self.send_json(result, status=200 if result.get("ok") else 409)
+            except Exception as e:
+                self.send_json({"ok": False, "error": format_error(e)}, status=500)
+            return
+        if parsed.path == "/api/download/quick":
+            try:
+                payload = self.read_json_body()
+                value = payload.get("input")
+                if not isinstance(value, str):
+                    raise ValueError("Informe um link ou o nome de uma música.")
+                result = start_quick_download(value)
+                status = 200 if result.get("ok") else 409 if result.get("task") else 400
+                self.send_json(result, status=status)
+            except ValueError as e:
+                self.send_json({"ok": False, "error": str(e)}, status=400)
             except Exception as e:
                 self.send_json({"ok": False, "error": format_error(e)}, status=500)
             return

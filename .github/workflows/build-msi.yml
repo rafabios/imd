@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Tag da release a publicar quando rodar manualmente"
         required: true
-        default: "v1.1.1"
+        default: "v1.2.0"
       publish_release:
         description: "Publicar o MSI no GitHub Releases"
         required: true
@@ -94,12 +94,25 @@ jobs:
           node --test tests/web_config_sync.test.js
           python -m py_compile app_server.py music_downloader.py imd_launcher.py imd_paths.py google_sheets.py audio_analysis.py
 
+      - name: Set up Deno for YouTube
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.9"
+
       - name: Build portable app folder
         shell: pwsh
         run: |
           pyinstaller packaging\IMD.spec --noconfirm --clean
           if (!(Test-Path dist\IMD\IMD.exe)) {
             throw "IMD.exe nao foi gerado."
+          }
+          $bundledDeno = "dist\IMD\_internal\vendor\deno\deno.exe"
+          if (!(Test-Path $bundledDeno)) {
+            throw "Deno nao foi empacotado."
+          }
+          & $bundledDeno --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "Deno empacotado nao executou."
           }
 
       - name: Smoke test packaged UI

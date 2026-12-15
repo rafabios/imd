@@ -87,13 +87,12 @@ def test_every_config_path_exists_in_sample_config(sample_config):
     assert missing == []
 
 
-def test_config_values_are_loaded(app):
+def test_config_values_are_loaded(app, config):
     assert app.AUDIO_FORMAT == "mp3"
     assert app.MUSIC_DIR
     assert app.STATE_DIR
-    assert app.GOOGLE_SHEET_CSV.startswith("https://docs.google.com/")
+    assert app.GOOGLE_SHEET_CSV == app.normalize_google_sheet_csv_url(config["source"]["google_sheet_csv"])
     assert app.YTDLP_SEARCH_TERMS
-    assert app.YTDLP_PLAYER_CLIENTS == ["android", "web", "ios"]
     assert app.YTDLP_CANDIDATE_LIMIT >= app.YTDLP_SEARCH_RESULTS
     assert app.YTDLP_SEARCH_QUERY_LIMIT >= 1
     assert app.YTDLP_DOWNLOAD_ATTEMPTS >= 1
@@ -145,6 +144,29 @@ def test_spotify_http_uses_certifi_ca_bundle(app, monkeypatch):
     assert captured["timeout"] == 7
     assert isinstance(captured["context"], app.ssl.SSLContext)
     assert captured["context"].verify_mode == app.ssl.CERT_REQUIRED
+
+
+def test_spotify_single_track_reads_its_own_metadata(app, monkeypatch):
+    import json
+
+    entity = {
+        "title": "A &amp; B",
+        "uri": "spotify:track:4PTG3Z6ehGkBFwjybzWkR8",
+        "artists": [{"name": "One"}, {"name": "Two"}],
+        "related": {"title": "Different song", "artists": [{"name": "Other artist"}]},
+    }
+    payload = {"props": {"pageProps": {"state": {"data": {"entity": entity}}}}}
+    body = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(payload)}</script>'
+    monkeypatch.setattr(app, "load_embed_cache", dict)
+    monkeypatch.setattr(app, "spotify_embed_http_get_text", lambda *args, **kwargs: body)
+
+    result = app.spotify_embed_fetch_collection(
+        "https://open.spotify.com/intl-pt/track/4PTG3Z6ehGkBFwjybzWkR8?si=test", write_cache=False
+    )
+
+    assert result["count"] == 1
+    assert result["tracks"] == [{"title": "A & B", "artist": "One, Two", "album": ""}]
+    assert app.spotify_entity_history_id(result["url"]).startswith("SPOTIFY_TRACK:")
 
 
 def test_spotify_parse_tracklist_deep_handles_nested_tracks(app):
@@ -286,7 +308,8 @@ def test_search_queries_prioritize_variant_explicitly_requested_in_title(app):
     assert queries[0] == "Artist Track Extended Mix extended"
 
 
-def test_ytdlp_opts_respect_config(app):
+def test_ytdlp_opts_respect_config(app, monkeypatch):
+    monkeypatch.setattr(app, "YTDLP_PLAYER_CLIENTS", ["web_safari"])
     opts = app.yt_dlp_opts("C:/tmp", "Artist - Track")
     assert opts["format"] == app.YTDLP_FORMAT
     assert opts["extractor_retries"] == app.YTDLP_EXTRACTOR_RETRIES
@@ -295,6 +318,33 @@ def test_ytdlp_opts_respect_config(app):
     assert opts["progress_hooks"] == [app.youtube_source_progress_hook]
     assert opts["extract_flat"] == "in_playlist"
     assert "cookiesfrombrowser" not in opts
+
+
+@pytest.mark.parametrize(("client", "clients"), [
+    ("default", []),
+    ("android", []),
+    ("android", ["android", "web", "ios"]),
+])
+def test_ytdlp_uses_upstream_clients_for_legacy_defaults(app, monkeypatch, client, clients):
+    monkeypatch.setattr(app, "YTDLP_PLAYER_CLIENT", client)
+    monkeypatch.setattr(app, "YTDLP_PLAYER_CLIENTS", clients)
+
+    assert "extractor_args" not in app.yt_dlp_opts("C:/tmp", "Track")
+
+
+def test_ytdlp_uses_bundled_deno_and_enables_node(app, monkeypatch, tmp_path):
+    deno_name = "deno.exe" if sys.platform == "win32" else "deno"
+    deno = tmp_path / "vendor" / "deno" / deno_name
+    deno.parent.mkdir(parents=True)
+    deno.touch()
+    node = str(tmp_path / "node")
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setattr(app.shutil, "which", lambda name: node if name == "node" else None)
+
+    assert app.yt_dlp_opts(str(tmp_path), "Track")["js_runtimes"] == {
+        "deno": {"path": str(deno)},
+        "node": {"path": node},
+    }
 
 
 def test_choose_youtube_url_prefers_title_and_artist(app):
@@ -516,6 +566,23 @@ def test_candidate_search_continues_when_one_query_fails(app):
     )
 
     assert [item["webpage_url"] for item in candidates] == ["https://youtu.be/good"]
+
+
+def test_title_only_youtube_search_excludes_unrelated_results_and_prefers_original(app, monkeypatch):
+    monkeypatch.setattr(app, "YTDLP_SEARCH_QUERY_LIMIT", 2)
+    queries = app.build_search_queries("", "Life System")
+    assert queries == ['"Life System" song', "Life System"]
+
+    class FakeYDL:
+        def extract_info(self, url, download):
+            return {"entries": [
+                {"id": "unrelated", "url": "https://youtu.be/unrelated", "title": "High End Sound and System LIFE AUDIO ROOM"},
+                {"id": "remix", "url": "https://youtu.be/remix", "title": "Astrix - Life System (REMIX)"},
+                {"id": "original", "url": "https://youtu.be/original", "title": "Astrix - Life System"},
+            ]}
+
+    candidates = app.choose_youtube_candidates(FakeYDL(), queries, "", "Life System")
+    assert [candidate["id"] for candidate in candidates] == ["original"]
 
 
 def test_run_youtube_track_falls_back_to_next_ranked_candidate(app, monkeypatch, tmp_path):
@@ -792,6 +859,7 @@ def test_validate_config_accepts_current_config(app):
 
 
 def test_main_processes_only_row_with_mocks(app, monkeypatch):
+    monkeypatch.setattr(app, "GOOGLE_SHEET_CSV", "https://docs.google.com/spreadsheets/d/test/export?format=csv")
     df = pd.DataFrame(
         [
             {"Artista": "A1", "Musica": "T1", "(opcional) Tag/Genero": "G1"},
@@ -820,6 +888,7 @@ def test_main_processes_only_row_with_mocks(app, monkeypatch):
 
 
 def test_main_processes_row_numbers_and_ranges_with_mocks(app, monkeypatch):
+    monkeypatch.setattr(app, "GOOGLE_SHEET_CSV", "https://docs.google.com/spreadsheets/d/test/export?format=csv")
     df = pd.DataFrame(
         [
             {"Artista": f"A{number}", "Musica": f"T{number}", "(opcional) Tag/Genero": f"G{number}"}
@@ -859,7 +928,8 @@ def test_main_processes_only_url_with_mocks(app, monkeypatch):
         calls.append((url, genero, reescan_list, dry_run))
         return {"collections": 1, "playlists": 1, "new": 0}
 
-    monkeypatch.setattr(app.pd, "read_csv", lambda _: pd.DataFrame())
+    monkeypatch.setattr(app, "GOOGLE_SHEET_CSV", "")
+    monkeypatch.setattr(app.pd, "read_csv", lambda _: pytest.fail("Um link Spotify funciona sem planilha."))
     monkeypatch.setattr(app, "load_history", lambda: set())
     monkeypatch.setattr(app, "save_baixados", lambda items: None)
     monkeypatch.setattr(app, "save_history", lambda hist: None)
@@ -957,3 +1027,32 @@ def test_direct_audio_checks_destination_before_network(app, monkeypatch, tmp_pa
     monkeypatch.setattr(app.yt_dlp, "YoutubeDL", lambda *args: pytest.fail("Must fail before network access"))
     with pytest.raises(RuntimeError, match="Salvar na pasta"):
         app.download_audio_url("https://soundcloud.com/artist/song", "wav", str(tmp_path))
+
+
+def test_direct_audio_reports_missing_formats_without_worker_traceback(app, monkeypatch, tmp_path):
+    class Downloader:
+        def __init__(self, options):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download):
+            raise app.yt_dlp.utils.DownloadError("Requested format is not available")
+
+    messages = []
+    monkeypatch.setattr(app.yt_dlp, "YoutubeDL", Downloader)
+    monkeypatch.setattr(app, "log_error", messages.append)
+    monkeypatch.setattr(sys, "argv", [
+        "music_downloader.py", "--audio-url", "https://youtu.be/abcdefghijk",
+        "--audio-destination", str(tmp_path),
+    ])
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.main()
+
+    assert exit_info.value.code == 1
+    assert "formato de áudio compatível" in messages[0]
