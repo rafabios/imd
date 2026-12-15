@@ -12,6 +12,14 @@ on:
         required: true
         type: boolean
         default: true
+      architecture:
+        description: "Arquitetura a compilar"
+        type: choice
+        default: all
+        options:
+          - all
+          - Intel
+          - Apple-Silicon
   push:
     tags:
       - "v*"
@@ -28,14 +36,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15-intel
-            machine_arch: x86_64
-            asset_arch: Intel
-          - runner: macos-15
-            machine_arch: arm64
-            asset_arch: Apple-Silicon
-    runs-on: ${{ matrix.runner }}
+        asset_arch: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.architecture == 'Intel' && '["Intel"]' || github.event_name == 'workflow_dispatch' && inputs.architecture == 'Apple-Silicon' && '["Apple-Silicon"]' || '["Intel","Apple-Silicon"]') }}
+    runs-on: ${{ matrix.asset_arch == 'Intel' && 'macos-15-intel' || 'macos-15' }}
 
     steps:
       - name: Checkout
@@ -73,10 +75,25 @@ jobs:
       - name: Install and locate FFmpeg
         shell: bash
         run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            brew install ffmpeg
+          if [[ "$(uname -m)" == "x86_64" ]]; then
+            # Use the pinned Intel builds linked by ffmpeg.org to avoid building Homebrew dependencies.
+            ffmpeg_dir="$RUNNER_TEMP/imd-ffmpeg"
+            mkdir -p "$ffmpeg_dir"
+            cd "$ffmpeg_dir"
+            curl -fsSL --retry 3 --max-time 120 -O https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip
+            curl -fsSL --retry 3 --max-time 120 -O https://evermeet.cx/ffmpeg/ffprobe-9.1.zip
+            shasum -a 256 -c <<'CHECKSUMS'
+          9962f7b3c01af9ac89673c91df9ef998343a280ac0857c295e2d2a301820598a  ffmpeg-9.1.zip
+          fe81b028c213d6387a5c6b315692b3ceddcd31eb6dae55bbcae257a862573918  ffprobe-9.1.zip
+          CHECKSUMS
+            unzip -q ffmpeg-9.1.zip ffmpeg
+            unzip -q ffprobe-9.1.zip ffprobe
+          else
+            if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+              brew install ffmpeg
+            fi
+            ffmpeg_dir="$(dirname "$(command -v ffmpeg)")"
           fi
-          ffmpeg_dir="$(dirname "$(command -v ffmpeg)")"
           test -x "$ffmpeg_dir/ffmpeg"
           test -x "$ffmpeg_dir/ffprobe"
           echo "FFMPEG_DIR=$ffmpeg_dir" >> "$GITHUB_ENV"
@@ -100,7 +117,7 @@ jobs:
           test -d dist/IMD.app
           test -x dist/IMD.app/Contents/MacOS/IMD
           plutil -lint dist/IMD.app/Contents/Info.plist
-          file dist/IMD.app/Contents/MacOS/IMD | grep "${{ matrix.machine_arch }}"
+          file dist/IMD.app/Contents/MacOS/IMD | grep "${{ matrix.asset_arch == 'Intel' && 'x86_64' || 'arm64' }}"
           codesign --verify --deep --strict --verbose=2 dist/IMD.app
           bundled_ffmpeg="$(find dist/IMD.app -type f -name ffmpeg -print -quit)"
           bundled_ffprobe="$(find dist/IMD.app -type f -name ffprobe -print -quit)"
