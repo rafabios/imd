@@ -78,4 +78,4 @@ def frozen_app_data_dir(executable: str, platform: Optional[str] = None) -> Path
 
 def youtube_session_dir() -> Path:
     # Keep browser data outside the music library and the project checkout.
-    return default_state_dir() / "youtube-firefox"
+    return default_state_dir() / "youtube-chrome"

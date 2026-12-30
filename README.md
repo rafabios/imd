@@ -17,7 +17,7 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 ## Pendente para a próxima atualização
 
-- **Conectar ao YouTube** aparece quando a sessão padrão falha por login ou leitura de cookies. Mantenha o Chrome aberto. Na janela separada do Firefox, entre no YouTube, feche somente essa janela e confirme no IMD. A sessão fica no perfil local do IMD até expirar ou você sair da conta. É necessário ter Firefox instalado. Para parar de usar o perfil, escolha **off** em Configurações → Avançado → Cookies do navegador. Isso não apaga o perfil.
+- **Conectar ao YouTube** aparece quando a sessão padrão falha por login ou leitura de cookies. Mantenha o Chrome aberto. Na janela separada do próprio Chrome, entre no YouTube, feche somente essa janela e confirme no IMD. A sessão fica no perfil local do IMD até expirar ou você sair da conta. A leitura da sessão depende das proteções do Chrome no computador. Para parar de usar o perfil, escolha **off** em Configurações → Avançado → Cookies do navegador. Isso não apaga o perfil.
 
 - Incluir o aviso de confirmação de login do YouTube no Download rápido e nas telas de download. O IMD sugere o navegador do painel quando reconhecido. Confirme em **Usar este navegador e tentar de novo** para salvar a escolha e repetir o pedido na mesma aba. Se necessário, abra o YouTube, entre na conta e volte ao painel. Para uma tarefa antiga ou após recarregar a página, salve a escolha e inicie o download novamente. O uso de cookies é opcional e pode ser desativado em **Configurações → Avançado → Cookies do navegador**.
 

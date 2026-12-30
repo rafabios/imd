@@ -141,7 +141,7 @@ const selectOptions = {
   "conversion.source_format": ["mp3", "m4a", "mp4", "flac", "wav", "ogg", "opus", "aac"],
   "conversion.destination_format": ["mp3", "m4a", "flac", "wav", "ogg", "opus", "aac"],
   "ytdlp.player_client": ["default", "android", "web", "ios"],
-  "ytdlp.cookies_from_browser": ["", "edge", "chrome", "firefox", "imd-firefox", "off"],
+  "ytdlp.cookies_from_browser": ["", "edge", "chrome", "firefox", "imd-chrome", "off"],
 };
 
 const fieldNames = {
@@ -347,9 +347,9 @@ function createInput(path, value, type) {
     select.dataset.path = path;
     selectOptions[path].forEach((optionValue) => {
       const option = document.createElement("option");
-      if (optionValue === "imd-firefox" && value !== optionValue) return;
+      if (optionValue === "imd-chrome" && value !== optionValue) return;
       option.value = optionValue;
-      option.textContent = optionValue === "imd-firefox" ? "Sessão do IMD" : optionValue || "null";
+      option.textContent = optionValue === "imd-chrome" ? "Sessão do IMD" : optionValue || "null";
       select.appendChild(option);
     });
     select.value = value === null || value === undefined ? "" : String(value);
@@ -575,7 +575,7 @@ function refreshLoginNotice() {
 }
 
 function offerDedicatedSession(task, configured) {
-  return needsYoutubeLogin(task) && (["chrome", "edge", "firefox", "imd-firefox"].includes(configured)
+  return needsYoutubeLogin(task) && (["chrome", "edge", "firefox", "imd-chrome"].includes(configured)
     || task.logs.some(line => /cookie database|cookies database|decrypt with DPAPI/i.test(line)));
 }
 
@@ -586,21 +586,20 @@ connectButton.addEventListener("click", async () => {
   connectButton.disabled = true;
   loginResult.textContent = "Abrindo o YouTube…";
   try {
-    const response = await fetch("/api/youtube/connect", {
+    const response = await fetch("/api/youtube/connect-chrome", {
       method: "POST", headers: {"X-IMD-Action": "connect-youtube"},
     });
     const result = await response.json();
     if (loginNotice.dataset.task !== taskId) return;
-    document.querySelector("#youtube-install").hidden = !result.missing;
     document.querySelector("#youtube-finish").hidden = !result.ok;
-    loginResult.textContent = result.ok ? "" : result.error;
+    loginResult.textContent = result.ok ? "" : result.error || "Reinicie o IMD para usar a nova conexão pelo Chrome.";
   } catch (error) {
     loginResult.textContent = friendlyError(error);
   } finally {
     connectButton.disabled = false;
   }
 });
-confirmButton.addEventListener("click", () => saveYoutubeSession("imd-firefox", confirmButton));
+confirmButton.addEventListener("click", () => saveYoutubeSession("imd-chrome", confirmButton));
 document.querySelector("#youtube-login-form").addEventListener("submit", (event) => {
   event.preventDefault();
   saveYoutubeSession(browserChoice.value, event.currentTarget.querySelector("button"));
@@ -625,7 +624,7 @@ async function saveYoutubeSession(choice, button) {
     currentConfig.ytdlp = {...currentConfig.ytdlp, cookies_from_browser: choice};
     const field = document.querySelector('[data-path="ytdlp.cookies_from_browser"]');
     if (field) {
-      if (choice === "imd-firefox" && !field.querySelector('[value="imd-firefox"]')) {
+      if (choice === "imd-chrome" && !field.querySelector('[value="imd-chrome"]')) {
         field.add(new Option("Sessão do IMD", choice));
       }
       field.value = choice;
@@ -661,7 +660,6 @@ function renderDownloadTask(task) {
     const dedicated = offerDedicatedSession(task, savedBrowser);
     document.querySelector("#youtube-dedicated").hidden = !dedicated;
     document.querySelector("#youtube-finish").hidden = true;
-    document.querySelector("#youtube-install").hidden = true;
     document.querySelector("#youtube-instruction").hidden = dedicated;
     document.querySelector("#youtube-login-form").hidden = dedicated;
     document.querySelector("#youtube-login-form").nextElementSibling.hidden = dedicated;

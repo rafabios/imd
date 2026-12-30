@@ -1062,8 +1062,8 @@ def test_direct_audio_reports_missing_formats_without_worker_traceback(app, monk
 
 
 def test_youtube_dedicated_profile(app, monkeypatch, tmp_path):
-    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "imd-firefox")
+    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "imd-chrome")
     monkeypatch.setattr(app, "YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN", False)
     monkeypatch.setattr(app, "youtube_session_dir", lambda: tmp_path / "profile")
-    assert app.yt_dlp_opts(str(tmp_path), "track")["cookiesfrombrowser"] == ("firefox", str(tmp_path / "profile"))
+    assert app.yt_dlp_opts(str(tmp_path), "track")["cookiesfrombrowser"] == ("chrome", str(tmp_path / "profile" / "Default"))
     assert "cookiesfrombrowser" not in app.yt_dlp_opts(str(tmp_path), "track", use_browser_cookies=False)

@@ -532,8 +532,10 @@ def yt_dlp_opts(folder: str, base: str, use_browser_cookies: bool = True) -> dic
         opts["js_runtimes"] = js_runtimes
 
     if use_browser_cookies and not YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN and YTDLP_COOKIES_FROM_BROWSER and YTDLP_COOKIES_FROM_BROWSER.lower() not in ("0", "none", "off", "false", "no"):
-        if YTDLP_COOKIES_FROM_BROWSER == "imd-firefox":
-            opts["cookiesfrombrowser"] = ("firefox", str(youtube_session_dir()))
+        if YTDLP_COOKIES_FROM_BROWSER == "imd-chrome":
+            opts["cookiesfrombrowser"] = ("chrome", str(youtube_session_dir() / "Default"))
+        elif YTDLP_COOKIES_FROM_BROWSER == "imd-firefox":
+            opts["cookiesfrombrowser"] = ("firefox", str(youtube_session_dir().with_name("youtube-firefox")))
         else:
             opts["cookiesfrombrowser"] = (YTDLP_COOKIES_FROM_BROWSER,)
 

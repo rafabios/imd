@@ -456,18 +456,19 @@ def environment_payload() -> Dict[str, Any]:
 
 def open_youtube_session():
     candidates = [
-        Path(os.environ[key]) / "Mozilla Firefox" / "firefox.exe"
+        Path(os.environ[key]) / "Google" / "Chrome" / "Application" / "chrome.exe"
         for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(key)
     ]
     if sys.platform == "darwin":
-        candidates.extend(root / "Firefox.app/Contents/MacOS/firefox"
+        candidates.extend(root / "Google Chrome.app/Contents/MacOS/Google Chrome"
                           for root in (Path("/Applications"), Path.home() / "Applications"))
-    firefox = next((str(path) for path in candidates if path.is_file()), None) or shutil.which("firefox")
-    if not firefox:
-        return {"ok": False, "missing": True, "error": "Instale o Firefox e clique novamente em Conectar ao YouTube. Você pode continuar usando o Chrome."}
+    chrome = next((str(path) for path in candidates if path.is_file()), None) or shutil.which("google-chrome") or shutil.which("chrome")
+    if not chrome:
+        return {"ok": False, "missing": True, "error": "Não encontrei o Google Chrome neste computador."}
     profile = youtube_session_dir()
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-    subprocess.Popen([firefox, "-no-remote", "-profile", str(profile), "-new-window",
+    subprocess.Popen([chrome, f"--user-data-dir={profile}", "--profile-directory=Default",
+                      "--no-first-run", "--no-default-browser-check", "--new-window",
                       "https://www.youtube.com/"], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {"ok": True}
@@ -1238,14 +1239,14 @@ class AppHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json({"ok": False, "error": format_error(e)}, status=500)
             return
-        if parsed.path == "/api/youtube/connect":
+        if parsed.path == "/api/youtube/connect-chrome":
             if self.headers.get("X-IMD-Action") != "connect-youtube":
                 self.send_json({"ok": False, "error": "Abra a conexão pelo painel."}, status=403)
                 return
             try:
                 self.send_json(open_youtube_session())
             except OSError:
-                self.send_json({"ok": False, "error": "Não foi possível abrir a janela do Firefox."}, status=400)
+                self.send_json({"ok": False, "error": "Não foi possível abrir a janela do Chrome."}, status=400)
             return
         if parsed.path == "/api/music-folder/open":
             try:
