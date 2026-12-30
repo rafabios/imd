@@ -63,3 +63,14 @@ test('retries the same link and options and tracks the new task', async () => {
   assert.deepEqual(calls[0], calls[1]);
   assert.equal(vm.runInContext('lastYoutubeRequest.id', context), 2);
 });
+
+test('dedicated login is a fallback only after the normal session fails', () => {
+  const offer = vm.runInNewContext('(' + source.slice(source.indexOf('function offerDedicatedSession('), source.indexOf('const connectButton =')) + ')', {needsYoutubeLogin: loginCheck});
+  const task = {status:'failed', logs:['Sign in to confirm you’re not a bot']};
+  assert.ok(!offer(task, null));
+  assert.ok(!offer(task, 'off'));
+  assert.ok(offer(task, 'chrome'));
+  assert.ok(offer({...task, logs:['ERROR: Could not copy Chrome cookie database.']}, null));
+  assert.ok(!offer({...task, status:'succeeded'}, 'chrome'));
+  assert.ok(!offer({...task, logs:['FileNotFoundError']}, 'chrome'));
+});

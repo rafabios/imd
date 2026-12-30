@@ -26,6 +26,7 @@ import yt_dlp
 import certifi
 from tqdm import tqdm
 
+from imd_paths import youtube_session_dir
 from google_sheets import normalize_google_sheet_csv_url
 from row_selection import parse_row_selection
 
@@ -531,7 +532,10 @@ def yt_dlp_opts(folder: str, base: str, use_browser_cookies: bool = True) -> dic
         opts["js_runtimes"] = js_runtimes
 
     if use_browser_cookies and not YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN and YTDLP_COOKIES_FROM_BROWSER and YTDLP_COOKIES_FROM_BROWSER.lower() not in ("0", "none", "off", "false", "no"):
-        opts["cookiesfrombrowser"] = (YTDLP_COOKIES_FROM_BROWSER,)
+        if YTDLP_COOKIES_FROM_BROWSER == "imd-firefox":
+            opts["cookiesfrombrowser"] = ("firefox", str(youtube_session_dir()))
+        else:
+            opts["cookiesfrombrowser"] = (YTDLP_COOKIES_FROM_BROWSER,)
 
     if YTDLP_REMOTE_COMPONENTS:
         opts["remote_components"] = YTDLP_REMOTE_COMPONENTS

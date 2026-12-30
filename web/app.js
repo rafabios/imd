@@ -141,7 +141,7 @@ const selectOptions = {
   "conversion.source_format": ["mp3", "m4a", "mp4", "flac", "wav", "ogg", "opus", "aac"],
   "conversion.destination_format": ["mp3", "m4a", "flac", "wav", "ogg", "opus", "aac"],
   "ytdlp.player_client": ["default", "android", "web", "ios"],
-  "ytdlp.cookies_from_browser": ["", "edge", "chrome", "firefox", "off"],
+  "ytdlp.cookies_from_browser": ["", "edge", "chrome", "firefox", "imd-firefox", "off"],
 };
 
 const fieldNames = {
@@ -347,8 +347,9 @@ function createInput(path, value, type) {
     select.dataset.path = path;
     selectOptions[path].forEach((optionValue) => {
       const option = document.createElement("option");
+      if (optionValue === "imd-firefox" && value !== optionValue) return;
       option.value = optionValue;
-      option.textContent = optionValue || "null";
+      option.textContent = optionValue === "imd-firefox" ? "Sessão do IMD" : optionValue || "null";
       select.appendChild(option);
     });
     select.value = value === null || value === undefined ? "" : String(value);
@@ -573,27 +574,62 @@ function refreshLoginNotice() {
   loginNotice.hidden = !loginNotice.dataset.task || !["dashboard", "download", "youtube", "spotify", "batches", "tasks", "import", "sheets"].includes(route);
 }
 
-document.querySelector("#youtube-login-form").addEventListener("submit", async (event) => {
+function offerDedicatedSession(task, configured) {
+  return needsYoutubeLogin(task) && (["chrome", "edge", "firefox", "imd-firefox"].includes(configured)
+    || task.logs.some(line => /cookie database|cookies database|decrypt with DPAPI/i.test(line)));
+}
+
+const connectButton = document.querySelector("#youtube-connect");
+const confirmButton = document.querySelector("#youtube-confirm");
+connectButton.addEventListener("click", async () => {
+  const taskId = loginNotice.dataset.task;
+  connectButton.disabled = true;
+  loginResult.textContent = "Abrindo o YouTube…";
+  try {
+    const response = await fetch("/api/youtube/connect", {
+      method: "POST", headers: {"X-IMD-Action": "connect-youtube"},
+    });
+    const result = await response.json();
+    if (loginNotice.dataset.task !== taskId) return;
+    document.querySelector("#youtube-install").hidden = !result.missing;
+    document.querySelector("#youtube-finish").hidden = !result.ok;
+    loginResult.textContent = result.ok ? "" : result.error;
+  } catch (error) {
+    loginResult.textContent = friendlyError(error);
+  } finally {
+    connectButton.disabled = false;
+  }
+});
+confirmButton.addEventListener("click", () => saveYoutubeSession("imd-firefox", confirmButton));
+document.querySelector("#youtube-login-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector("button");
+  saveYoutubeSession(browserChoice.value, event.currentTarget.querySelector("button"));
+});
+
+async function saveYoutubeSession(choice, button) {
   const taskId = loginNotice.dataset.task;
   const retry = lastYoutubeRequest?.id === taskId ? lastYoutubeRequest : null;
-  button.disabled = browserChoice.disabled = true;
+  connectButton.disabled = confirmButton.disabled = button.disabled = browserChoice.disabled = true;
   loginResult.textContent = "Salvando…";
   try {
     const response = await fetch("/api/config");
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error("Não foi possível carregar as configurações.");
-    data.config.ytdlp.cookies_from_browser = browserChoice.value;
+    data.config.ytdlp.cookies_from_browser = choice;
     const saved = await fetch("/api/config", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({config: data.config}),
     });
     const result = await saved.json();
     if (!saved.ok || !result.ok) throw new Error(result.error || "Não foi possível salvar.");
-    currentConfig.ytdlp = {...currentConfig.ytdlp, cookies_from_browser: browserChoice.value};
+    currentConfig.ytdlp = {...currentConfig.ytdlp, cookies_from_browser: choice};
     const field = document.querySelector('[data-path="ytdlp.cookies_from_browser"]');
-    if (field) field.value = browserChoice.value;
+    if (field) {
+      if (choice === "imd-firefox" && !field.querySelector('[value="imd-firefox"]')) {
+        field.add(new Option("Sessão do IMD", choice));
+      }
+      field.value = choice;
+    }
     loginResult.textContent = "Navegador salvo. Inicie o download novamente.";
     if (!retry || downloadRunning || activeDownloadTaskId !== taskId) return;
     loginResult.textContent = "Tentando novamente…";
@@ -604,9 +640,9 @@ document.querySelector("#youtube-login-form").addEventListener("submit", async (
   } catch (error) {
     loginResult.textContent = friendlyError(error);
   } finally {
-    button.disabled = browserChoice.disabled = false;
+    connectButton.disabled = confirmButton.disabled = button.disabled = browserChoice.disabled = false;
   }
-});
+}
 
 function renderDownloadTask(task) {
   const loginRequired = needsYoutubeLogin(task);
@@ -618,9 +654,18 @@ function renderDownloadTask(task) {
     loginNotice.dataset.task = loginTask;
     const browserError = loginRequired && task.logs.some(line => /cookie database|cookies database|decrypt with DPAPI/i.test(line));
     loginNotice.querySelector("strong").textContent = browserError
-      ? "O IMD não conseguiu acessar a sessão. Feche o navegador escolhido ou tente outro navegador."
+      ? "O IMD não conseguiu acessar a sessão. Você pode usar uma sessão separada."
       : "O YouTube pediu confirmação de login no último download.";
     const savedBrowser = currentConfig.ytdlp?.cookies_from_browser;
+    const dedicated = offerDedicatedSession(task, savedBrowser);
+    document.querySelector("#youtube-dedicated").hidden = !dedicated;
+    document.querySelector("#youtube-finish").hidden = true;
+    document.querySelector("#youtube-install").hidden = true;
+    document.querySelector("#youtube-instruction").hidden = dedicated;
+    document.querySelector("#youtube-login-form").hidden = dedicated;
+    document.querySelector("#youtube-login-form").nextElementSibling.hidden = dedicated;
+    confirmButton.textContent = loginTask && lastYoutubeRequest?.id === loginTask
+      ? "Já entrei, tentar novamente" : "Já entrei, salvar sessão";
     browserChoice.value = ["chrome", "edge", "firefox"].includes(savedBrowser)
       ? savedBrowser : detectYoutubeBrowser(navigator.userAgent);
     loginNotice.querySelector("button").textContent = loginTask && lastYoutubeRequest?.id === loginTask

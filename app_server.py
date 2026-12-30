@@ -30,7 +30,7 @@ import pandas as pd
 import requests
 
 from google_sheets import normalize_google_sheet_csv_url
-from imd_paths import frozen_app_data_dir
+from imd_paths import frozen_app_data_dir, youtube_session_dir
 from row_selection import parse_row_selection
 
 
@@ -452,6 +452,25 @@ def environment_payload() -> Dict[str, Any]:
         {"name": "Google Sheets URL", "ok": bool(source.get("google_sheet_csv")), "detail": str(source.get("google_sheet_csv") or "")},
     ]
     return {"ok": True, "checks": checks}
+
+
+def open_youtube_session():
+    candidates = [
+        Path(os.environ[key]) / "Mozilla Firefox" / "firefox.exe"
+        for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(key)
+    ]
+    if sys.platform == "darwin":
+        candidates.extend(root / "Firefox.app/Contents/MacOS/firefox"
+                          for root in (Path("/Applications"), Path.home() / "Applications"))
+    firefox = next((str(path) for path in candidates if path.is_file()), None) or shutil.which("firefox")
+    if not firefox:
+        return {"ok": False, "missing": True, "error": "Instale o Firefox e clique novamente em Conectar ao YouTube. Você pode continuar usando o Chrome."}
+    profile = youtube_session_dir()
+    profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+    subprocess.Popen([firefox, "-no-remote", "-profile", str(profile), "-new-window",
+                      "https://www.youtube.com/"], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return {"ok": True}
 
 
 def open_music_folder() -> Dict[str, Any]:
@@ -1218,6 +1237,15 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_json(result, status=200 if result.get("ok") else 409)
             except Exception as e:
                 self.send_json({"ok": False, "error": format_error(e)}, status=500)
+            return
+        if parsed.path == "/api/youtube/connect":
+            if self.headers.get("X-IMD-Action") != "connect-youtube":
+                self.send_json({"ok": False, "error": "Abra a conexão pelo painel."}, status=403)
+                return
+            try:
+                self.send_json(open_youtube_session())
+            except OSError:
+                self.send_json({"ok": False, "error": "Não foi possível abrir a janela do Firefox."}, status=400)
             return
         if parsed.path == "/api/music-folder/open":
             try:

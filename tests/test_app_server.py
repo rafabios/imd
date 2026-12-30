@@ -1142,3 +1142,14 @@ def test_soundcloud_short_link_timeout_is_friendly(monkeypatch):
     result = app_server.start_audio_download_task({"audio_provider": "soundcloud", "audio_url": "https://on.soundcloud.com/abc"})
     assert result["ok"] is False
     assert not app_server.TASKS
+
+
+def test_youtube_session_starts_separate_profile(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(app_server, "youtube_session_dir", lambda: tmp_path / "profile")
+    monkeypatch.setattr(app_server.shutil, "which", lambda name: "firefox")
+    monkeypatch.setattr(app_server.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    assert app_server.open_youtube_session()["ok"]
+    assert calls[0][1:] == ["-no-remote", "-profile", str(tmp_path / "profile"),
+                            "-new-window", "https://www.youtube.com/"]
+    assert (tmp_path / "profile").is_dir()

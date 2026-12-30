@@ -309,6 +309,7 @@ def test_search_queries_prioritize_variant_explicitly_requested_in_title(app):
 
 
 def test_ytdlp_opts_respect_config(app, monkeypatch):
+    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "")
     monkeypatch.setattr(app, "YTDLP_PLAYER_CLIENTS", ["web_safari"])
     opts = app.yt_dlp_opts("C:/tmp", "Artist - Track")
     assert opts["format"] == app.YTDLP_FORMAT
@@ -1058,3 +1059,11 @@ def test_direct_audio_reports_missing_formats_without_worker_traceback(app, monk
 
     assert exit_info.value.code == 1
     assert "formato de áudio compatível" in messages[0]
+
+
+def test_youtube_dedicated_profile(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "imd-firefox")
+    monkeypatch.setattr(app, "YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN", False)
+    monkeypatch.setattr(app, "youtube_session_dir", lambda: tmp_path / "profile")
+    assert app.yt_dlp_opts(str(tmp_path), "track")["cookiesfrombrowser"] == ("firefox", str(tmp_path / "profile"))
+    assert "cookiesfrombrowser" not in app.yt_dlp_opts(str(tmp_path), "track", use_browser_cookies=False)
