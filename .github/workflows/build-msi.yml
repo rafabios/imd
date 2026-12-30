@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Tag da release a publicar quando rodar manualmente"
         required: true
-        default: "v1.3.0"
+        default: "v1.3.1"
       publish_release:
         description: "Publicar o MSI no GitHub Releases"
         required: true
@@ -51,8 +51,9 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
+          python -m pip install -r requirements.txt pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
 
       - name: Create CI config
         shell: pwsh

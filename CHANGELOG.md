@@ -1,6 +1,6 @@
 # Histórico de versões do IMD
 
-## v1.3.0 — 30/12/2026
+## v1.3.1 — 30/12/2026
 
 ### YouTube e downloads
 
@@ -16,9 +16,15 @@
 
 ### Instalação
 
+O pacote usa urllib3 2.x, compatível com as dependências do yt-dlp.
+
 No Windows, escolha o **Setup.exe** para a instalação guiada ou o MSI para automação. No Mac, escolha o DMG **Apple Silicon** ou **Intel** conforme o processador. Os DMGs não são notarizados pela Apple.
 
 [Manual e downloads](https://imd.vemcompy.tec.br/#download) · [Como conectar o YouTube](https://imd.vemcompy.tec.br/#youtube-login)
+
+## v1.3.0 — compilação sem publicação
+
+A instalação limpa encontrou um conflito entre urllib3 e yt-dlp. A v1.3.1 corrige as dependências e inclui todas as novidades previstas para a v1.3.0.
 
 ## v1.2.0
 

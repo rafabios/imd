@@ -15,14 +15,14 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 ![Painel local do IMD](docs/assets/panel-v1.3.png)
 
-## Novidades da v1.3.0
+## Novidades da v1.3.1
 
 - **YouTube automático** — O IMD tenta baixar sem login. Se o YouTube exigir confirmação, usa a sessão salva ou mostra **Conectar ao YouTube**. Entre na janela do Chrome que o IMD abriu e feche só essa janela. O pedido continua na mesma aba. Após recarregar a página ou concluir parte de uma lista, inicie o download novamente.
 - **Sessão salva** — No topo do painel, escolha **Trocar de conta** ou **Desconectar do IMD**. Desconectar interrompe o uso da conta pelo IMD e mantém o login local no Chrome. Para usar seu navegador pessoal, abra **Configurações → Avançado → Cookies do navegador**.
 - **Painel** — Clique no logo do IMD para voltar ao início. A seção ativa fica destacada na barra lateral e a aba ganhou um ícone de onda sonora.
 - **Compatibilidade** — Os instaladores incluem yt-dlp e scripts EJS compatíveis para processar os formatos do YouTube.
 
-[Histórico de versões](CHANGELOG.md) · [Arquivos da v1.3.0](https://github.com/rafabios/imd/releases/tag/v1.3.0)
+[Histórico de versões](CHANGELOG.md) · [Arquivos da v1.3.1](https://github.com/rafabios/imd/releases/tag/v1.3.1)
 
 ## O que é o IMD
 
