@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="IMD Insane Music Downloader: YouTube, Spotify e SoundCloud em um painel local para baixar áudios, vozes e músicas e organizar por gênero." />
     <meta property="og:title" content="IMD Insane Music Downloader" />
-    <meta property="og:description" content="Um instalador simples para abrir um painel local de download, conversao e organizacao de musicas." />
+    <meta property="og:description" content="Baixe áudio, converta arquivos e organize sua biblioteca no Windows e no macOS." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/assets/panel-preview.svg" />
+    <meta property="og:image" content="/assets/panel-v1.3.png" />
     <title>IMD Insane Music Downloader</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon" />
     <link rel="stylesheet" href="styles.css" />
     <script src="site.js" defer></script>
   </head>
@@ -33,14 +34,14 @@
 
     <main id="top">
       <section class="hero">
-        <img class="hero-image" src="assets/panel-preview.svg" alt="Preview do painel local do IMD" />
+        <img class="hero-image" src="assets/panel-v1.3.png" alt="Preview do painel local do IMD" />
         <div class="hero-overlay"></div>
         <div class="hero-content">
           <p class="eyebrow">Painel local para Windows e macOS</p>
           <a class="version-pill" href="https://github.com/rafabios/imd/releases/latest" aria-label="Abrir a versão mais recente no GitHub">
             <span class="version-dot" aria-hidden="true"></span>
             <span>Versão mais recente</span>
-            <strong data-latest-version>v1.2.0</strong>
+            <strong data-latest-version>v1.3.0</strong>
           </a>
           <h1>IMD Insane Music Downloader</h1>
           <p class="hero-copy">
@@ -313,8 +314,18 @@
 
       <section id="audio-guide" class="section">
         <div class="section-heading">
-          <p class="eyebrow">Novidades da v1.2.0</p>
-          <h2>Baixe direto da tela inicial</h2>
+          <p class="eyebrow">Novidades da v1.3.0</p>
+          <h2>Login só quando o YouTube pedir</h2>
+          <p>O IMD tenta baixar sem login. Se o YouTube pedir confirmação, o app usa a sessão salva ou mostra o botão de conexão.</p>
+        </div>
+        <div class="feature-grid" id="youtube-login">
+          <article class="feature-card"><h3>1. Conecte sua conta</h3><p>Clique em <strong>Conectar ao YouTube</strong>. Entre na janela do Chrome que o IMD abriu. Suas outras janelas podem ficar abertas.</p></article>
+          <article class="feature-card"><h3>2. Feche a nova janela</h3><p>Volte à aba do IMD. O pedido continua automaticamente. Se você recarregou a página ou parte da lista já foi processada, inicie o download de novo.</p></article>
+          <article class="feature-card"><h3>Gerencie a sessão</h3><p>No topo do painel, escolha <strong>Trocar de conta</strong> ou <strong>Desconectar do IMD</strong>. A segunda opção mantém o login no Chrome e interrompe o uso da conta pelo app.</p></article>
+          <article class="feature-card"><h3>Volte ao início</h3><p>Clique no logo IMD em qualquer tela. A barra lateral destaca a seção atual e a onda sonora identifica a aba do painel.</p></article>
+        </div>
+        <div class="section-heading">
+          <h2>Escolha o que baixar</h2>
         </div>
         <div class="feature-grid">
           <article class="feature-card"><h3>Baixar áudio</h3><p>Cole o link de um vídeo do YouTube. O título vem automaticamente; artista não é obrigatório. Ideal para falas e material de produção.</p></article>
@@ -323,7 +334,7 @@
           <article class="feature-card"><h3>Download SoundCloud</h3><p>Cole o link de uma faixa, incluindo links curtos on.soundcloud.com. O áudio vem diretamente do SoundCloud. Perfis e playlists ainda não são aceitos.</p></article>
         </div>
         <p>Nos downloads por link, escolha WAV, FLAC, MP3 ou M4A e a pasta de destino. O campo <strong>Gênero / categoria</strong> cria uma subpasta, por exemplo <code>Samples/Vozes</code>. O áudio é baixado inteiro, sem recorte ou separação de vocais. Converter para WAV não recupera qualidade ausente na fonte.</p>
-        <p><a href="https://github.com/rafabios/imd/releases/tag/v1.2.0">Ver novidades e arquivos da v1.2.0</a></p>
+        <p><a href="https://github.com/rafabios/imd/releases/tag/v1.3.0">Arquivos da v1.3.0</a> · <a href="https://github.com/rafabios/imd/blob/main/CHANGELOG.md">Histórico de versões</a></p>
       </section>
 
       <section id="download" class="section release-band">
@@ -359,7 +370,7 @@
           </a>
         </div>
         <p class="download-placeholder">
-          Versão atual: <a href="https://github.com/rafabios/imd/releases/latest"><strong data-latest-version>v1.2.0</strong></a>. Os botões sempre baixam os instaladores mais recentes publicados no GitHub Releases.
+          Versão atual: <a href="https://github.com/rafabios/imd/releases/latest"><strong data-latest-version>v1.3.0</strong></a>. Os botões sempre baixam os instaladores mais recentes publicados no GitHub Releases.
         </p>
       </section>
 
@@ -371,7 +382,7 @@
         <div class="faq-grid">
           <article>
             <h3>O IMD roda na internet?</h3>
-            <p>Nao. Ele abre uma pagina local em <code>127.0.0.1</code>, dentro do seu computador.</p>
+            <p>O painel abre em <code>127.0.0.1</code> no seu computador. As buscas e os downloads precisam de internet.</p>
           </article>
           <article>
             <h3>Qual arquivo devo baixar?</h3>

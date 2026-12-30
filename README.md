@@ -13,23 +13,16 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 </div>
 
-![Painel local do IMD](docs/assets/panel-preview.svg)
+![Painel local do IMD](docs/assets/panel-v1.3.png)
 
-## Pendente para a próxima atualização
+## Novidades da v1.3.0
 
 - **YouTube automático** — O IMD tenta baixar sem login. Se o YouTube exigir confirmação, usa a sessão salva ou mostra **Conectar ao YouTube**. Entre na janela do Chrome que o IMD abriu e feche só essa janela. O pedido continua na mesma aba. Após recarregar a página ou concluir parte de uma lista, inicie o download novamente.
 - **Sessão salva** — No topo do painel, escolha **Trocar de conta** ou **Desconectar do IMD**. Desconectar interrompe o uso da conta pelo IMD e mantém o login local no Chrome. Para usar seu navegador pessoal, abra **Configurações → Avançado → Cookies do navegador**.
+- **Painel** — Clique no logo do IMD para voltar ao início. A seção ativa fica destacada na barra lateral e a aba ganhou um ícone de onda sonora.
+- **Compatibilidade** — Os instaladores incluem yt-dlp e scripts EJS compatíveis para processar os formatos do YouTube.
 
-
-## Novidades da v1.2.0
-
-- **Download rápido** na tela inicial. Cole um link do YouTube, SoundCloud ou Spotify, ou digite o nome da música.
-- Status e cancelamento na tela inicial, com menu compacto em telas menores.
-- Links de faixa e álbum do Spotify, além de playlists e artistas. O Spotify fornece os dados e o áudio é localizado no YouTube.
-- Correção da seleção de formatos do YouTube e Deno incluído nos instaladores.
-- Destino atualizado ao alterar a pasta de músicas e mensagens mais claras quando o Windows bloqueia a gravação.
-
-Veja os [instaladores e notas da release](https://github.com/rafabios/imd/releases/tag/v1.2.0).
+[Histórico de versões](CHANGELOG.md) · [Arquivos da v1.3.0](https://github.com/rafabios/imd/releases/tag/v1.3.0)
 
 ## O que é o IMD
 
@@ -189,7 +182,7 @@ git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-Tags `v*` executam as duas pipelines e publicam os instaladores na página de releases. Cada workflow também pode ser iniciado manualmente na aba **Actions**.
+Antes de criar a tag, adicione uma seção `## vX.Y.Z` ao [changelog](CHANGELOG.md). O [workflow de publicação](.github/workflows/release.yml) reúne os instaladores das duas plataformas, verifica os hashes e usa a seção correspondente como notas da versão. Cada workflow também pode ser iniciado manualmente na aba **Actions**.
 
 ## Docker
 

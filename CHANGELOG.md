@@ -1,0 +1,29 @@
+# Histórico de versões do IMD
+
+## v1.3.0 — 30/12/2026
+
+### YouTube e downloads
+
+- O IMD tenta baixar sem login. Quando o YouTube exige confirmação, o app usa a sessão salva ou oferece **Conectar ao YouTube**.
+- Entre na janela do Chrome aberta pelo IMD e feche apenas essa janela. O pedido continua na mesma aba, com o formato e o destino escolhidos. Se uma lista já teve faixas processadas, reinicie a tarefa para evitar repetir o lote automaticamente.
+- No topo do painel, use **Trocar de conta** ou **Desconectar do IMD**. Desconectar impede que o IMD use a conta e preserva o login no perfil local do Chrome.
+- O pacote inclui versões compatíveis de yt-dlp e dos scripts EJS para corrigir falhas de leitura dos formatos de áudio do YouTube.
+
+### Painel
+
+- Menu lateral com atalhos de tamanho uniforme e destaque da seção atual. Clique no logo IMD para voltar ao início.
+- Novo ícone na aba do navegador e avisos de login adaptados a telas pequenas.
+
+### Instalação
+
+No Windows, escolha o **Setup.exe** para a instalação guiada ou o MSI para automação. No Mac, escolha o DMG **Apple Silicon** ou **Intel** conforme o processador. Os DMGs não são notarizados pela Apple.
+
+[Manual e downloads](https://imd.vemcompy.tec.br/#download) · [Como conectar o YouTube](https://imd.vemcompy.tec.br/#youtube-login)
+
+## v1.2.0
+
+- Download rápido por link ou nome da música com acompanhamento e cancelamento na tela inicial.
+- Suporte a faixas e álbuns do Spotify, além de playlists e artistas.
+- Deno incorporado aos instaladores e correções na seleção de formatos e na pasta de destino.
+
+[Arquivos da v1.2.0](https://github.com/rafabios/imd/releases/tag/v1.2.0) · [Versões anteriores](https://github.com/rafabios/imd/releases)

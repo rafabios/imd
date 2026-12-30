@@ -1,0 +1,45 @@
+name: Publish IMD
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    uses: ./.github/workflows/build-msi.yml
+  macos:
+    uses: ./.github/workflows/build-macos.yml
+  publish:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: IMD-*
+          path: release
+          merge-multiple: true
+      - name: Verify installers and extract release notes
+        shell: bash
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          for arch in Intel Apple-Silicon; do
+            sed 's|  release/|  |' "SHA256SUMS-macOS-$arch.txt" | shasum -a 256 -c
+          done
+          for version in latest "${GITHUB_REF_NAME#v}"; do
+            for suffix in -Setup.exe .msi -macOS-Intel.dmg -macOS-Apple-Silicon.dmg; do
+              test -s "IMD-Insane-Music-Downloader-$version$suffix"
+            done
+          done
+          cd ..
+          awk -v tag="$GITHUB_REF_NAME" '$1=="##" {show=($2==tag); next} show' CHANGELOG.md > notes.md
+          test -s notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: IMD Insane Music Downloader ${{ github.ref_name }}
+          body_path: notes.md
+          fail_on_unmatched_files: true
+          files: release/*

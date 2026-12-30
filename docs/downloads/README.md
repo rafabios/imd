@@ -1,15 +1,8 @@
-# Downloads locais opcionais
+# Instaladores publicados
 
-O site agora baixa automaticamente o MSI da ultima release:
+O site aponta para arquivos da [última release](https://github.com/rafabios/imd/releases/latest). Os binários ficam fora do repositório.
 
-```txt
-https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest.msi
-```
-
-Esta pasta fica apenas como alternativa caso voce queira hospedar um MSI direto no GitHub Pages.
-
-Nome sugerido para download local:
-
-```txt
-IMD-Insane-Music-Downloader-latest.msi
-```
+- [Windows — instalação guiada](https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest-Setup.exe)
+- [Windows — MSI](https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest.msi)
+- [Mac — Apple Silicon](https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest-macOS-Apple-Silicon.dmg)
+- [Mac — Intel](https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest-macOS-Intel.dmg)

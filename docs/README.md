@@ -1,40 +1,12 @@
-# Site estatico do IMD
+# Site e manual do IMD
 
-Esta pasta foi criada para publicar o site em GitHub Pages.
+O GitHub Pages publica a pasta `/docs` da branch `main` em [imd.vemcompy.tec.br](https://imd.vemcompy.tec.br/). O domínio fica em `CNAME`.
 
-## Como publicar
+## Atualização da página
 
-1. Suba o projeto no GitHub.
-2. No repositorio, abra `Settings` > `Pages`.
-3. Em `Build and deployment`, escolha `Deploy from a branch`.
-4. Selecione a branch principal e a pasta `/docs`.
-5. Configure o dominio customizado `imd.vemcompy.tec.br`.
+1. Atualize o guia, o número de versão e os links de `index.html`. O arquivo `site.js` consulta a última release publicada e mantém a versão do HTML se a consulta falhar.
+2. Atualize a captura do painel em `assets` com dados de exemplo. Use o mesmo favicon do painel local.
+3. Registre as mudanças no [changelog](../CHANGELOG.md) e siga o [processo de release](../README.md#gerar-uma-release).
+4. Confira o [guia de conexão](https://imd.vemcompy.tec.br/#youtube-login) e os [quatro instaladores](https://imd.vemcompy.tec.br/#download) após a publicação.
 
-O arquivo `CNAME` ja contem:
-
-```txt
-imd.vemcompy.tec.br
-```
-
-## Downloads automaticos
-
-O botao principal de download aponta para o instalador guiado:
-
-```txt
-https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest-Setup.exe
-```
-
-O botao secundario continua apontando para o MSI:
-
-```txt
-https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest.msi
-```
-
-O workflow do GitHub Actions gera copias fixas chamadas `IMD-Insane-Music-Downloader-latest-Setup.exe` e `IMD-Insane-Music-Downloader-latest.msi` junto com os arquivos versionados. Assim o site sempre baixa os instaladores da ultima release sem editar HTML.
-
-Os downloads do macOS seguem o mesmo esquema:
-
-```txt
-IMD-Insane-Music-Downloader-latest-macOS-Apple-Silicon.dmg
-IMD-Insane-Music-Downloader-latest-macOS-Intel.dmg
-```
+Os instaladores ficam no GitHub Releases. Os links do site usam os nomes estáveis descritos em [downloads](downloads/README.md).
