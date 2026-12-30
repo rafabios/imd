@@ -1906,6 +1906,28 @@ def run_conversion_mode() -> Dict[str, int]:
 # =========================
 # Main
 # =========================
+def wait_for_imd_chrome(profile, timeout=120):
+    import time
+    database = Path(profile) / "Network" / "Cookies"
+    for elapsed in range(timeout + 1):
+        try:
+            # Only check availability. Leave session handling to yt-dlp.
+            with database.open("rb"):
+                pass
+        except PermissionError:
+            if elapsed == 0:
+                log("[IMD_CHROME_WAIT] Feche só a janela do YouTube aberta pelo IMD. O download continuará automaticamente.")
+            if elapsed == timeout:
+                raise RuntimeError("A sessão do IMD continua bloqueada. Feche a janela do IMD no Chrome e tente novamente.")
+            time.sleep(1)
+        except OSError:
+            return  # yt-dlp handles missing profiles and other database locations
+        else:
+            if elapsed:
+                log("[IMD_CHROME_READY] Sessão liberada. Continuando o download.")
+            return
+
+
 def download_audio_url(url: str, audio_format: str, destination: str, name: str = "") -> None:
     """Download an exact source without music matching or invented artist tags."""
     folder = os.path.abspath(os.path.expanduser(destination or MUSIC_DIR))
@@ -1942,6 +1964,8 @@ def download_audio_url(url: str, audio_format: str, destination: str, name: str 
                 completed.append(path)
     opts["postprocessor_hooks"] = [record_output]
     log(f"Baixando áudio do link em {audio_format.upper()} para {folder}")
+    if sys.platform == "win32" and YTDLP_COOKIES_FROM_BROWSER == "imd-chrome" and opts.get("cookiesfrombrowser"):
+        wait_for_imd_chrome(opts["cookiesfrombrowser"][1])
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -1985,6 +2009,7 @@ def main():
         try:
             download_audio_url(args.audio_url, args.audio_format, args.audio_destination, args.audio_name)
         except RuntimeError as error:
+            print(str(error), flush=True)
             log_error(str(error))
             raise SystemExit(1) from None
         return

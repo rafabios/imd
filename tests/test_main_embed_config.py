@@ -1033,6 +1033,7 @@ def test_direct_audio_checks_destination_before_network(app, monkeypatch, tmp_pa
 
 
 def test_direct_audio_reports_missing_formats_without_worker_traceback(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "off")
     class Downloader:
         def __init__(self, options):
             pass
@@ -1067,3 +1068,24 @@ def test_youtube_dedicated_profile(app, monkeypatch, tmp_path):
     monkeypatch.setattr(app, "youtube_session_dir", lambda: tmp_path / "profile")
     assert app.yt_dlp_opts(str(tmp_path), "track")["cookiesfrombrowser"] == ("chrome", str(tmp_path / "profile" / "Default"))
     assert "cookiesfrombrowser" not in app.yt_dlp_opts(str(tmp_path), "track", use_browser_cookies=False)
+
+
+def test_chrome_wait_resumes_after_unlock(app, monkeypatch, tmp_path):
+    import time
+    from unittest.mock import MagicMock
+    messages = []
+    probe = MagicMock(side_effect=[PermissionError(), MagicMock()])
+    monkeypatch.setattr(app, "log", messages.append)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(type(tmp_path), "open", probe)
+    app.wait_for_imd_chrome(tmp_path, timeout=1)
+    assert probe.call_count == 2
+    assert "IMD_CHROME_WAIT" in messages[0]
+    assert "IMD_CHROME_READY" in messages[1]
+
+
+def test_chrome_wait_stops_when_locked(app, monkeypatch, tmp_path):
+    from unittest.mock import MagicMock
+    monkeypatch.setattr(type(tmp_path), "open", MagicMock(side_effect=PermissionError()))
+    with pytest.raises(RuntimeError, match="bloqueada"):
+        app.wait_for_imd_chrome(tmp_path, timeout=0)

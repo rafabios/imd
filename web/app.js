@@ -694,8 +694,13 @@ function renderDownloadTask(task) {
   }
 
   activeDownloadTaskId = task.id;
+  const sessionEvent = (task.logs || []).filter(line => /\[IMD_CHROME_(WAIT|READY)\]/.test(line)).pop();
+  const waitingChrome = sessionEvent?.includes("[IMD_CHROME_WAIT]") && ["running", "failed"].includes(task.status);
   downloadStatusEl.textContent = ({ pending: "Na fila", running: "Baixando", canceling: "Parando", canceled: "Cancelado", succeeded: "Concluído", failed: "Falhou", interrupted: "Interrompido" })[task.status] || task.status;
   const { new: added, existing, history, failed } = task.progress || {};
+  if (waitingChrome) downloadStatusEl.textContent = task.status === "running"
+    ? "Feche só a janela do Chrome aberta pelo IMD. O download continuará sozinho."
+    : "Tempo esgotado. Feche só a janela do Chrome aberta pelo IMD e tente novamente.";
   let homeStatus = downloadStatusEl.textContent;
   if (task.status === "succeeded" && failed > 0) {
     homeStatus = added > 0 ? `${added} baixada(s) · ${failed} com falha` : "Nenhum download concluído";
@@ -706,7 +711,7 @@ function renderDownloadTask(task) {
   }
   if (homeDownloadStatusEl.textContent !== homeStatus) homeDownloadStatusEl.textContent = homeStatus;
   homeDownloadStatusEl.dataset.state = failed > 0 ? "failed" : task.status;
-  document.querySelector("#audio-feedback").textContent = loginRequired ? "Veja as instruções para conectar o YouTube no topo da tela." : ({
+  document.querySelector("#audio-feedback").textContent = waitingChrome ? homeStatus : loginRequired ? "Veja as instruções para conectar o YouTube no topo da tela." : ({
     succeeded: "Processamento concluído. Confira o destino nos detalhes abaixo.",
     failed: "Não foi possível concluir. Abra os detalhes técnicos para ver o motivo.",
     canceled: "Operação cancelada.",
