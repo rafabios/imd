@@ -3,7 +3,7 @@
 from pathlib import Path
 from shutil import which
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 
 project_root = Path.cwd()
@@ -22,8 +22,9 @@ if deno:
     datas.append((deno, "vendor/deno"))
     datas.append((str(project_root / "packaging" / "deno-LICENSE.md"), "vendor/deno"))
 
+datas.extend(collect_data_files("yt_dlp_ejs"))
 hiddenimports = []
-for package in ("yt_dlp", "mutagen", "librosa", "openpyxl"):
+for package in ("yt_dlp", "yt_dlp_ejs", "mutagen", "librosa", "openpyxl"):
     hiddenimports.extend(collect_submodules(package))
 
 
