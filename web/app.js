@@ -650,7 +650,8 @@ function renderDownloadTask(task) {
     lastYoutubeRequest = null;
   }
   const loginTask = loginRequired ? task.id : "";
-  if (loginNotice.dataset.task !== loginTask) {
+  const loginChanged = loginNotice.dataset.task !== loginTask;
+  if (loginChanged) {
     loginNotice.dataset.task = loginTask;
     const browserError = loginRequired && task.logs.some(line => /cookie database|cookies database|decrypt with DPAPI/i.test(line));
     loginNotice.querySelector("strong").textContent = browserError
@@ -673,6 +674,9 @@ function renderDownloadTask(task) {
     loginResult.textContent = "";
   }
   refreshLoginNotice();
+  if (loginChanged && !loginNotice.hidden) {
+    loginNotice.scrollIntoView({ block: "center" });
+  }
   const running = ["pending", "running", "canceling"].includes(task?.status);
   downloadRunning = running;
   quickSubmitEl.disabled = quickSubmitting || running;
@@ -1910,7 +1914,7 @@ homeDownloadDetailsEl.addEventListener("click", (event) => {
   event.preventDefault();
   showScreen("download");
   document.querySelector(".download-details").open = true;
-  downloadStatusEl.scrollIntoView({ block: "center" });
+  (loginNotice.hidden ? downloadStatusEl : loginNotice).scrollIntoView({ block: "center" });
 });
 testSpotifyLinkEl.addEventListener("click", testSpotifyLink);
 downloadSourceEl.addEventListener("change", updateDownloadSourcePanels);

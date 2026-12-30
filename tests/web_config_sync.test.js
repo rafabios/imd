@@ -74,3 +74,24 @@ test('dedicated login is a fallback only after the normal session fails', () => 
   assert.ok(!offer({...task, status:'succeeded'}, 'chrome'));
   assert.ok(!offer({...task, logs:['FileNotFoundError']}, 'chrome'));
 });
+
+test('Chrome failure brings the connection button into view once across polls', () => {
+  let scrolls = 0;
+  const notice = {dataset:{}, querySelector:()=>({}), scrollIntoView:()=>scrolls++};
+  const dedicated = {};
+  const context = vm.createContext({
+    loginNotice:notice, location:{hash:'#download'}, currentConfig:{ytdlp:{cookies_from_browser:'chrome'}},
+    document:{querySelector:id=>id === '#youtube-dedicated' ? dedicated : {nextElementSibling:{}}},
+    confirmButton:{}, browserChoice:{}, loginResult:{}, lastYoutubeRequest:null, needsYoutubeLogin:loginCheck
+  });
+  vm.runInContext(source.slice(source.indexOf('function refreshLoginNotice('), source.indexOf('const connectButton ='))
+    + source.slice(source.indexOf('function renderDownloadTask(')).split('  const running =')[0] + '}', context);
+  const task = {id:'wav', status:'running', logs:['ERROR: Could not copy Chrome cookie database.']};
+  context.renderDownloadTask(task);
+  assert.ok(notice.hidden);
+  task.status = 'failed';
+  context.renderDownloadTask(task);
+  context.renderDownloadTask(task);
+  assert.equal(dedicated.hidden, false);
+  assert.equal(scrolls, 1);
+});
