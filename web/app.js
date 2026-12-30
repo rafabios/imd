@@ -2085,7 +2085,7 @@ document.querySelector("#mobile-nav-toggle").addEventListener("click", (event) =
   const toggle = event.currentTarget;
   toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
 });
-document.querySelectorAll(".nav-list a").forEach((link) => {
+document.querySelectorAll(".nav-list a, a.brand").forEach((link) => {
   link.addEventListener("click", (event) => { event.preventDefault(); showScreen(link.hash.slice(1)); });
 });
 window.addEventListener("hashchange", () => showScreen(location.hash.slice(1)));

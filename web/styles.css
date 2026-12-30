@@ -55,6 +55,7 @@ body {
 }
 
 .brand {
+  text-decoration: none;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -62,6 +63,13 @@ body {
   padding: 10px 8px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
+
+.brand:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.brand:hover .brand-mark { filter: brightness(1.12); }
 
 .brand-mark {
   display: grid;
