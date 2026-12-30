@@ -1916,7 +1916,9 @@ def download_audio_url(url: str, audio_format: str, destination: str, name: str 
             "o Histórico de proteção: o Acesso Controlado a Pastas pode bloquear o IMD."
         ) from error
     base = safe_name(name).replace("%", "%%") if name else "%(title).160B"
-    opts = yt_dlp_opts(folder, base + " [%(id)s]")
+    host = urllib.parse.urlparse(url).hostname or ""
+    youtube = host in {"youtube.com", "youtu.be"} or host.endswith(".youtube.com")
+    opts = yt_dlp_opts(folder, base + " [%(id)s]", use_browser_cookies=youtube)
     opts.update({
         "format": "bestaudio/best",
         "extract_flat": False,

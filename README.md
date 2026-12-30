@@ -15,6 +15,10 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 ![Painel local do IMD](docs/assets/panel-preview.svg)
 
+## Pendente para a próxima atualização
+
+- Incluir o aviso de confirmação de login do YouTube no Download rápido e nas telas de download. Em **Configurar login do YouTube**, escolha o navegador onde você já entrou na conta, salve e tente baixar novamente. O uso de cookies é opcional e pode ser desativado em **Configurações → Avançado → Cookies do navegador**.
+
 ## Novidades da v1.2.0
 
 - **Download rápido** na tela inicial. Cole um link do YouTube, SoundCloud ou Spotify, ou digite o nome da música.

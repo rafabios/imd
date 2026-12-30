@@ -1444,3 +1444,9 @@ main.content > section { max-width: 1280px; margin-inline: auto; }
 
 .soundcloud-action { background: linear-gradient(135deg, #ed710a, #b44200); color: white; }
 .audio-link-panel #soundcloud-url { min-height: 54px; font-size: 17px; }
+
+.youtube-login { margin-bottom: 18px; border-left: 4px solid var(--gold); }
+.youtube-login summary { cursor: pointer; margin-top: 10px; font-weight: 700; color: var(--accent-strong); }
+.youtube-login form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.youtube-login label { display: grid; gap: 6px; }
+.youtube-login select { font: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }

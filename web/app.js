@@ -540,7 +540,58 @@ function renderConversionTask(task) {
   }
 }
 
+function needsYoutubeLogin(task) {
+  const failed = task?.status === "failed" || (task?.status === "succeeded" && task.progress?.failed > 0);
+  return failed && (task.logs || []).some(line =>
+    /sign in to confirm you(?:['’]re| are) not a bot/i.test(line)
+  );
+}
+
+const loginNotice = document.querySelector("#youtube-login");
+const browserChoice = document.querySelector("#youtube-browser");
+const loginResult = document.querySelector("#youtube-login-result");
+function refreshLoginNotice() {
+  const route = location.hash.slice(1) || "dashboard";
+  loginNotice.hidden = !loginNotice.dataset.task || !["dashboard", "download", "youtube", "spotify", "batches", "tasks", "import", "sheets"].includes(route);
+}
+
+document.querySelector("#youtube-login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button");
+  button.disabled = browserChoice.disabled = true;
+  loginResult.textContent = "Salvando…";
+  try {
+    const response = await fetch("/api/config");
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error("Não foi possível carregar as configurações.");
+    data.config.ytdlp.cookies_from_browser = browserChoice.value;
+    const saved = await fetch("/api/config", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({config: data.config}),
+    });
+    const result = await saved.json();
+    if (!saved.ok || !result.ok) throw new Error(result.error || "Não foi possível salvar.");
+    currentConfig.ytdlp.cookies_from_browser = browserChoice.value;
+    const field = document.querySelector('[data-path="ytdlp.cookies_from_browser"]');
+    if (field) field.value = browserChoice.value;
+    loginResult.textContent = browserChoice.value === "off" ? "Uso de cookies desativado." : "Escolha salva. Tente baixar novamente.";
+  } catch (error) {
+    loginResult.textContent = friendlyError(error);
+  } finally {
+    button.disabled = browserChoice.disabled = false;
+  }
+});
+
 function renderDownloadTask(task) {
+  const loginRequired = needsYoutubeLogin(task);
+  const loginTask = loginRequired ? task.id : "";
+  if (loginNotice.dataset.task !== loginTask) {
+    loginNotice.dataset.task = loginTask;
+    loginNotice.querySelector("details").open = false;
+    browserChoice.value = currentConfig.ytdlp?.cookies_from_browser || "";
+    loginResult.textContent = "";
+  }
+  refreshLoginNotice();
   const running = ["pending", "running", "canceling"].includes(task?.status);
   downloadRunning = running;
   quickSubmitEl.disabled = quickSubmitting || running;
@@ -572,7 +623,7 @@ function renderDownloadTask(task) {
   }
   if (homeDownloadStatusEl.textContent !== homeStatus) homeDownloadStatusEl.textContent = homeStatus;
   homeDownloadStatusEl.dataset.state = failed > 0 ? "failed" : task.status;
-  document.querySelector("#audio-feedback").textContent = ({
+  document.querySelector("#audio-feedback").textContent = loginRequired ? "O YouTube pediu login. Veja as instruções no topo da tela." : ({
     succeeded: "Processamento concluído. Confira o destino nos detalhes abaixo.",
     failed: "Não foi possível concluir. Abra os detalhes técnicos para ver o motivo.",
     canceled: "Operação cancelada.",
@@ -1887,6 +1938,7 @@ function showScreen(id) {
   if (location.hash !== `#${route}`) history.pushState(null, "", `#${route}`);
   document.querySelector(".topbar h1").textContent = route === "dashboard" ? "Início" : target.querySelector("h2")?.textContent || "IMD";
   document.querySelector("#mobile-nav-toggle").setAttribute("aria-expanded", "false");
+  refreshLoginNotice();
   window.scrollTo({ top: 0 });
 }
 document.querySelector("#mobile-nav-toggle").addEventListener("click", (event) => {

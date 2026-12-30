@@ -31,3 +31,14 @@ test('both save and reload apply the shared config renderer', () => {
   }
   assert.match(source, /function renderConfigEditor\(config\)\s*\{\s*syncDownloadDestinations\(config\);\s*currentConfig = config;/);
 });
+
+const loginCheck = vm.runInNewContext('(' + source.slice(source.indexOf('function needsYoutubeLogin('), source.indexOf('const loginNotice =')) + ')');
+test('YouTube login challenge in a direct download or a partially failed batch', () => {
+  const logs = ['ERROR: [youtube] n47U-v3v1-Q: Sign in to confirm you’re not a bot.'];
+  assert.ok(loginCheck({status:'failed', logs}));
+  assert.ok(loginCheck({status:'succeeded', progress:{failed:1}, logs:[logs[0].replace('’', "'")]}));
+  assert.ok(!loginCheck({status:'succeeded', logs}));
+  assert.ok(!loginCheck({status:'canceled', logs}));
+  assert.ok(!loginCheck({status:'failed', logs:['FileNotFoundError']}));
+  assert.ok(!loginCheck(null));
+});

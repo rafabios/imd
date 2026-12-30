@@ -1011,7 +1011,9 @@ def test_direct_audio_uses_source_without_music_search(app, monkeypatch, tmp_pat
     saved = []
     monkeypatch.setattr(app, "save_history", lambda value: saved.append(value))
     monkeypatch.setattr(app, "build_search_queries", lambda *args: pytest.fail("Music search must not run"))
+    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "firefox")
     app.download_audio_url(source_url, "wav", str(tmp_path), "100% voice")
+    assert captured.get("cookiesfrombrowser") == (("firefox",) if "youtu.be" in source_url else None)
     assert captured["postprocessors"][0]["preferredcodec"] == "wav"
     assert captured["ignoreerrors"] is False
     assert captured["noplaylist"] is True
