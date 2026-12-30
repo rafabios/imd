@@ -32,7 +32,7 @@ test('both save and reload apply the shared config renderer', () => {
   assert.match(source, /function renderConfigEditor\(config\)\s*\{\s*syncDownloadDestinations\(config\);\s*currentConfig = config;/);
 });
 
-const loginCheck = vm.runInNewContext('(' + source.slice(source.indexOf('function needsYoutubeLogin('), source.indexOf('const loginNotice =')) + ')');
+const loginCheck = vm.runInNewContext('(' + source.slice(source.indexOf('function needsYoutubeLogin('), source.indexOf('function detectYoutubeBrowser(')) + ')');
 test('YouTube login challenge in a direct download or a partially failed batch', () => {
   const logs = ['ERROR: [youtube] n47U-v3v1-Q: Sign in to confirm you’re not a bot.'];
   assert.ok(loginCheck({status:'failed', logs}));
@@ -41,4 +41,25 @@ test('YouTube login challenge in a direct download or a partially failed batch',
   assert.ok(!loginCheck({status:'canceled', logs}));
   assert.ok(!loginCheck({status:'failed', logs:['FileNotFoundError']}));
   assert.ok(!loginCheck(null));
+});
+
+test('suggests a supported desktop browser without treating Edge as Chrome', () => {
+  const detect = vm.runInNewContext('(' + source.slice(source.indexOf('function detectYoutubeBrowser('), source.indexOf('// Only replay')) + ')');
+  assert.equal(detect('Chrome/145 Edg/145'), 'edge');
+  assert.equal(detect('Firefox/140'), 'firefox');
+  assert.equal(detect('Chrome/145 Safari/537'), 'chrome');
+  assert.equal(detect('Chrome/145 Electron/40'), '');
+  assert.equal(detect('Safari/537'), '');
+});
+test('retries the same link and options and tracks the new task', async () => {
+  const calls = [];
+  const context = vm.createContext({fetch: async (url, options) => {
+    calls.push([url, options.body]);
+    return {ok:true, clone: () => ({json: async () => ({ok:true, task:{id:calls.length}})})};
+  }});
+  vm.runInContext(source.slice(source.indexOf('let lastYoutubeRequest;'), source.indexOf('const loginNotice =')), context);
+  await context.submitYoutubeRequest('/api/download/start', {body:'original link and destination'});
+  await vm.runInContext('submitYoutubeRequest(lastYoutubeRequest.endpoint, lastYoutubeRequest.options)', context);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(vm.runInContext('lastYoutubeRequest.id', context), 2);
 });

@@ -55,24 +55,20 @@
 
         <aside id="youtube-login" class="panel youtube-login" hidden>
           <strong role="status">O YouTube pediu confirmação de login no último download.</strong>
-          <details>
-            <summary>Configurar login do YouTube</summary>
-            <p>Entre no YouTube no seu navegador e confirme o acesso ao vídeo. Depois escolha o mesmo navegador abaixo.</p>
-            <p>O IMD vai usar os cookies desse navegador nas próximas tentativas pelo YouTube. Você não precisa informar sua senha aqui.</p>
-            <form id="youtube-login-form">
-              <label>Navegador
-                <select id="youtube-browser" required>
-                  <option value="">Escolha um navegador</option>
-                  <option value="chrome">Google Chrome</option>
-                  <option value="edge">Microsoft Edge</option>
-                  <option value="firefox">Firefox</option>
-                  <option value="off">Desativar uso de cookies</option>
-                </select>
-              </label>
-              <button class="primary-button" type="submit">Salvar escolha</button>
-            </form>
-            <p id="youtube-login-result" role="status"></p>
-          </details>
+          <p id="youtube-instruction">Se você já entrou no YouTube, use o navegador abaixo. O IMD vai lembrar sua escolha e usar a sessão dele nos próximos downloads do YouTube.</p>
+          <form id="youtube-login-form">
+            <label>Navegador
+              <select id="youtube-browser" required>
+                <option value="">Escolha um navegador</option>
+                <option value="chrome">Google Chrome</option>
+                <option value="edge">Microsoft Edge</option>
+                <option value="firefox">Firefox</option>
+              </select>
+            </label>
+            <button class="primary-button" type="submit">Usar este navegador e tentar de novo</button>
+          </form>
+          <p><a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Abrir YouTube neste navegador ↗</a> · Se precisar, entre na conta e volte aqui para tentar de novo.</p>
+          <p id="youtube-login-result" role="status"></p>
         </aside>
 
         <section id="dashboard" class="home-section">

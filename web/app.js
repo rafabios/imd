@@ -543,8 +543,26 @@ function renderConversionTask(task) {
 function needsYoutubeLogin(task) {
   const failed = task?.status === "failed" || (task?.status === "succeeded" && task.progress?.failed > 0);
   return failed && (task.logs || []).some(line =>
-    /sign in to confirm you(?:['’]re| are) not a bot/i.test(line)
+    /sign in to confirm you(?:['’]re| are) not a bot|could not copy .*cookie database|failed to decrypt with DPAPI|could not find .*cookies database/i.test(line)
   );
+}
+
+function detectYoutubeBrowser(agent) {
+  if (/Edg\//.test(agent)) return "edge";
+  if (/Firefox\//.test(agent)) return "firefox";
+  if (/Chrome\//.test(agent) && !/OPR\/|Electron\/|Chromium\//.test(agent)) return "chrome";
+  return "";
+}
+
+// Only replay the exact request initiated in this tab, never a persisted worker command.
+let lastYoutubeRequest;
+async function submitYoutubeRequest(endpoint, options) {
+  const response = await fetch(endpoint, options);
+  if (response.ok) {
+    const data = await response.clone().json();
+    if (data.ok && data.task?.id) lastYoutubeRequest = {id: data.task.id, endpoint, options};
+  }
+  return response;
 }
 
 const loginNotice = document.querySelector("#youtube-login");
@@ -558,6 +576,8 @@ function refreshLoginNotice() {
 document.querySelector("#youtube-login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = event.currentTarget.querySelector("button");
+  const taskId = loginNotice.dataset.task;
+  const retry = lastYoutubeRequest?.id === taskId ? lastYoutubeRequest : null;
   button.disabled = browserChoice.disabled = true;
   loginResult.textContent = "Salvando…";
   try {
@@ -571,10 +591,16 @@ document.querySelector("#youtube-login-form").addEventListener("submit", async (
     });
     const result = await saved.json();
     if (!saved.ok || !result.ok) throw new Error(result.error || "Não foi possível salvar.");
-    currentConfig.ytdlp.cookies_from_browser = browserChoice.value;
+    currentConfig.ytdlp = {...currentConfig.ytdlp, cookies_from_browser: browserChoice.value};
     const field = document.querySelector('[data-path="ytdlp.cookies_from_browser"]');
     if (field) field.value = browserChoice.value;
-    loginResult.textContent = browserChoice.value === "off" ? "Uso de cookies desativado." : "Escolha salva. Tente baixar novamente.";
+    loginResult.textContent = "Navegador salvo. Inicie o download novamente.";
+    if (!retry || downloadRunning || activeDownloadTaskId !== taskId) return;
+    loginResult.textContent = "Tentando novamente…";
+    const started = await submitYoutubeRequest(retry.endpoint, retry.options);
+    const download = await started.json();
+    if (!started.ok || !download.ok) throw new Error(download.error || "Não foi possível tentar novamente.");
+    renderDownloadTask(download.task);
   } catch (error) {
     loginResult.textContent = friendlyError(error);
   } finally {
@@ -584,11 +610,21 @@ document.querySelector("#youtube-login-form").addEventListener("submit", async (
 
 function renderDownloadTask(task) {
   const loginRequired = needsYoutubeLogin(task);
+  if (loginRequired && lastYoutubeRequest?.id === task.id && (task.progress?.new > 0 || task.progress?.existing > 0)) {
+    lastYoutubeRequest = null;
+  }
   const loginTask = loginRequired ? task.id : "";
   if (loginNotice.dataset.task !== loginTask) {
     loginNotice.dataset.task = loginTask;
-    loginNotice.querySelector("details").open = false;
-    browserChoice.value = currentConfig.ytdlp?.cookies_from_browser || "";
+    const browserError = loginRequired && task.logs.some(line => /cookie database|cookies database|decrypt with DPAPI/i.test(line));
+    loginNotice.querySelector("strong").textContent = browserError
+      ? "O IMD não conseguiu acessar a sessão. Feche o navegador escolhido ou tente outro navegador."
+      : "O YouTube pediu confirmação de login no último download.";
+    const savedBrowser = currentConfig.ytdlp?.cookies_from_browser;
+    browserChoice.value = ["chrome", "edge", "firefox"].includes(savedBrowser)
+      ? savedBrowser : detectYoutubeBrowser(navigator.userAgent);
+    loginNotice.querySelector("button").textContent = loginTask && lastYoutubeRequest?.id === loginTask
+      ? "Usar este navegador e tentar de novo" : "Salvar navegador";
     loginResult.textContent = "";
   }
   refreshLoginNotice();
@@ -623,7 +659,7 @@ function renderDownloadTask(task) {
   }
   if (homeDownloadStatusEl.textContent !== homeStatus) homeDownloadStatusEl.textContent = homeStatus;
   homeDownloadStatusEl.dataset.state = failed > 0 ? "failed" : task.status;
-  document.querySelector("#audio-feedback").textContent = loginRequired ? "O YouTube pediu login. Veja as instruções no topo da tela." : ({
+  document.querySelector("#audio-feedback").textContent = loginRequired ? "Veja as instruções para conectar o YouTube no topo da tela." : ({
     succeeded: "Processamento concluído. Confira o destino nos detalhes abaixo.",
     failed: "Não foi possível concluir. Abra os detalhes técnicos para ver o motivo.",
     canceled: "Operação cancelada.",
@@ -1183,7 +1219,7 @@ async function startQuickDownload(event) {
   quickErrorEl.hidden = true;
   try {
     const input = requireValue(quickInputEl, "Cole um link ou digite o nome da música.");
-    const response = await fetch("/api/download/quick", {
+    const response = await submitYoutubeRequest("/api/download/quick", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ input }),
@@ -1226,7 +1262,7 @@ async function startDownload() {
     const source = downloadSourceEl.value;
     if (["audio_link", "soundcloud_link"].includes(source)) {
       const prefix = source === "soundcloud_link" ? "soundcloud" : "audio";
-      const response = await fetch("/api/download/start", {
+      const response = await submitYoutubeRequest("/api/download/start", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ options: {
           audio_provider: prefix === "soundcloud" ? "soundcloud" : "youtube",
@@ -1600,7 +1636,7 @@ function sheetRowToInput(row) {
 
 async function startRowsDownload(rows, message = "Iniciando download das linhas selecionadas...") {
   downloadLogEl.textContent = message;
-  const response = await fetch("/api/rows/start", {
+  const response = await submitYoutubeRequest("/api/rows/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ rows: rows.map(sheetRowToInput), options: collectDownloadOptions() }),
