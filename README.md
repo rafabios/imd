@@ -17,9 +17,9 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 ## Pendente para a próxima atualização
 
-- **Conectar ao YouTube** aparece quando a sessão padrão falha por login ou leitura de cookies. Mantenha o Chrome aberto. Na janela separada do próprio Chrome, entre no YouTube, feche somente essa janela e confirme no IMD. A sessão fica no perfil local do IMD até expirar ou você sair da conta. A leitura da sessão depende das proteções do Chrome no computador. Para parar de usar o perfil, escolha **off** em Configurações → Avançado → Cookies do navegador. Isso não apaga o perfil.
+- **YouTube automático** — O IMD tenta baixar sem login. Se o YouTube exigir confirmação, usa a sessão salva ou mostra **Conectar ao YouTube**. Entre na janela do Chrome que o IMD abriu e feche só essa janela. O pedido continua na mesma aba. Após recarregar a página ou concluir parte de uma lista, inicie o download novamente.
+- **Sessão salva** — No topo do painel, escolha **Trocar de conta** ou **Desconectar do IMD**. Desconectar interrompe o uso da conta pelo IMD e mantém o login local no Chrome. Para usar seu navegador pessoal, abra **Configurações → Avançado → Cookies do navegador**.
 
-- Incluir o aviso de confirmação de login do YouTube no Download rápido e nas telas de download. O IMD sugere o navegador do painel quando reconhecido. Confirme em **Usar este navegador e tentar de novo** para salvar a escolha e repetir o pedido na mesma aba. Se necessário, abra o YouTube, entre na conta e volte ao painel. Para uma tarefa antiga ou após recarregar a página, salve a escolha e inicie o download novamente. O uso de cookies é opcional e pode ser desativado em **Configurações → Avançado → Cookies do navegador**.
 
 ## Novidades da v1.2.0
 

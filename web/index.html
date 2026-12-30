@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>IMD Insane Music Downloader</title>
-    <link rel="stylesheet" href="/styles.css?v=quick-download" />
+    <link rel="stylesheet" href="/styles.css?v=yt-auto" />
   </head>
   <body>
     <div class="app-shell">
@@ -18,12 +18,12 @@
         </div>
         <div class="sidebar-actions" aria-label="Ações rápidas">
           <button class="sidebar-action spotify-action" type="button" data-download-shortcut="spotify_playlist">Download Spotify</button>
-          <button class="sidebar-action youtube-action" type="button" data-download-shortcut="audio_link">Baixar áudio</button>
+          <button class="sidebar-action audio-action" type="button" data-download-shortcut="audio_link">Baixar áudio</button>
           <button class="sidebar-action youtube-action" type="button" data-download-shortcut="youtube_search">Download YouTube</button>
           <button class="sidebar-action soundcloud-action" type="button" data-download-shortcut="soundcloud_link">Download SoundCloud</button>
           <button class="sidebar-action analysis-action" type="button" data-open-analysis>Análise de Música</button>
           <button class="sidebar-action tag-action" type="button" data-tag-music>Tagear Músicas</button>
-          <button class="sidebar-action folder-action" type="button" data-open-music-folder>Pasta de Musicas</button>
+          <button class="sidebar-action folder-action" type="button" data-open-music-folder>Pasta de Músicas</button>
         </div>
         <button id="mobile-nav-toggle" class="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
         <nav id="main-nav" class="nav-list" aria-label="Áreas">
@@ -50,40 +50,34 @@
             <p class="eyebrow">Painel local</p>
             <h1>IMD Insane Music Downloader</h1>
           </div>
-          <div id="health" class="status-pill">Carregando</div>
+          <div class="top-status">
+            <details id="yt-account" hidden>
+              <summary id="yt-state">YouTube · Sessão salva</summary>
+              <div class="yt-actions">
+                <button type="button" id="yt-switch">Trocar de conta</button>
+                <button type="button" id="yt-disconnect">Desconectar do IMD</button>
+                <small>Desconectar interrompe o uso da conta. O login continua salvo no Chrome.</small>
+              </div>
+            </details>
+            <div id="health" class="status-pill">Carregando</div>
+          </div>
         </header>
 
         <aside id="youtube-login" class="panel youtube-login" hidden>
-          <strong role="status">O YouTube pediu confirmação de login no último download.</strong>
-          <p id="youtube-instruction">Se você já entrou no YouTube, use o navegador abaixo. O IMD vai lembrar sua escolha e usar a sessão dele nos próximos downloads do YouTube.</p>
-          <form id="youtube-login-form">
-            <label>Navegador
-              <select id="youtube-browser" required>
-                <option value="">Escolha um navegador</option>
-                <option value="chrome">Google Chrome</option>
-                <option value="edge">Microsoft Edge</option>
-                <option value="firefox">Firefox</option>
-              </select>
-            </label>
-            <button class="primary-button" type="submit">Usar este navegador e tentar de novo</button>
-          </form>
-          <p><a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Abrir YouTube neste navegador ↗</a> · Se precisar, entre na conta e volte aqui para tentar de novo.</p>
-          <div id="youtube-dedicated" hidden>
-            <p>O IMD vai abrir outra janela do seu Chrome. Pode deixar as janelas atuais abertas.</p>
-            <button type="button" class="primary-button" id="youtube-connect">Conectar ao YouTube</button>
-            <div id="youtube-finish" hidden>
-              <p>Entre no YouTube na nova janela do Chrome. Feche só essa janela e confirme abaixo. O IMD usará essa sessão nos próximos downloads do YouTube.</p>
-              <button type="button" class="secondary-button" id="youtube-confirm">Já entrei, tentar novamente</button>
-            </div>
+          <span class="yt-icon" aria-hidden="true"><svg width="26" height="20" viewBox="0 0 26 20"><rect width="26" height="20" rx="6" fill="#db273b"/><path d="M10 5v10l8-5z" fill="#fff"/></svg></span>
+          <div class="yt-copy" aria-live="polite">
+            <strong id="yt-title">Conecte sua conta do YouTube</strong>
+            <p id="youtube-login-result"></p>
           </div>
-          <p id="youtube-login-result" role="status"></p>
+          <button type="button" class="primary-button" id="youtube-connect">Conectar ao YouTube</button>
+          <button type="button" class="secondary-button" id="yt-cancel" hidden>Cancelar</button>
         </aside>
 
         <section id="dashboard" class="home-section">
           <article class="quick-download">
             <div class="quick-heading">
               <h2>Download rápido</h2>
-              <p id="quick-download-help">Cole um link ou digite o nome da música. Se souber o artista, use <strong>Artista – Música</strong>.</p>
+              <p id="quick-download-help">Cole um link ou procure pelo nome da música. O artista é opcional.</p>
             </div>
             <form id="quick-download-form" class="quick-form">
               <label for="quick-download-input">Link ou nome da música</label>
@@ -583,6 +577,6 @@
       </main>
     </div>
 
-    <script src="/app.js?v=youtube-session-4"></script>
+    <script src="/app.js?v=yt-auto"></script>
   </body>
 </html>

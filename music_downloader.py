@@ -886,6 +886,29 @@ def score_youtube_entry(entry: Dict[str, Any], artist: str, title: str) -> int:
     return score
 
 
+def youtube_login_required(error):
+    return bool(re.search(
+        r"sign in to confirm (?:you(?:['’]re| are) not a bot|your age)|"
+        r"login required|sign in to (?:watch|view) this video",
+        str(error), re.I,
+    ))
+
+
+def youtube_session_available():
+    return not YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN and (
+        YTDLP_COOKIES_FROM_BROWSER or ""
+    ).lower() not in ("", "0", "none", "off", "false", "no")
+
+
+def youtube_options(folder, base, authenticated):
+    opts = yt_dlp_opts(folder, base, use_browser_cookies=authenticated)
+    if authenticated:
+        log("[IMD_YT_RETRY] O YouTube pediu login. Tentando com a sessão salva.")
+        if sys.platform == "win32" and YTDLP_COOKIES_FROM_BROWSER == "imd-chrome" and opts.get("cookiesfrombrowser"):
+            wait_for_imd_chrome(opts["cookiesfrombrowser"][1])
+    return opts
+
+
 def choose_youtube_candidates(
     ydl: yt_dlp.YoutubeDL,
     queries: List[str],
@@ -900,6 +923,8 @@ def choose_youtube_candidates(
         try:
             info = ydl.extract_info(f"ytsearch{search_count}:{query}", download=False)
         except Exception as exc:
+            if youtube_login_required(exc):
+                raise
             debug(f"Falha na consulta do YouTube '{query}': {exc}")
             continue
         for raw_entry in (info or {}).get("entries") or []:
@@ -944,6 +969,8 @@ def choose_youtube_candidates(
             try:
                 full_entry = ydl.extract_info(url, download=False) if url else None
             except Exception as exc:
+                if youtube_login_required(exc):
+                    raise
                 debug(f"Falha ao inspecionar formatos de {url}: {exc}")
                 full_entry = None
             if isinstance(full_entry, dict):
@@ -1038,15 +1065,11 @@ def run_youtube_track(
             "url": url,
         }
 
-    cookie_attempts = [not YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN]
-    if cookie_attempts[0] and YTDLP_COOKIES_FROM_BROWSER and YTDLP_COOKIES_FROM_BROWSER.lower() not in ("0", "none", "off", "false", "no"):
-        cookie_attempts.append(False)
-
-    for use_browser_cookies in cookie_attempts:
+    for use_browser_cookies in (False, True):
+        if use_browser_cookies and not (youtube_login_required(last_error) and youtube_session_available()):
+            break
         try:
-            if not use_browser_cookies:
-                log("Tentando busca e download sem cookies do navegador.")
-            with yt_dlp.YoutubeDL(yt_dlp_opts(folder, base, use_browser_cookies=use_browser_cookies)) as ydl:
+            with yt_dlp.YoutubeDL(youtube_options(folder, base, use_browser_cookies)) as ydl:
                 candidates = choose_youtube_candidates(ydl, queries, artist, title, inspect_formats=True)
                 if not candidates:
                     last_error = "no youtube search results"
@@ -1110,6 +1133,8 @@ def run_youtube_track(
                             break
                         last_error = "file not found after download"
                     except Exception as exc:
+                        if youtube_login_required(exc):
+                            raise
                         last_error = str(exc)
                         log_error(f"[YOUTUBE] Candidato falhou: {selected_url} :: {exc}")
                         if use_browser_cookies and "cookie" in last_error.lower():
@@ -1121,7 +1146,7 @@ def run_youtube_track(
         except Exception as e:
             last_error = str(e)
             log_error(f"[YOUTUBE] Falha na busca de candidatos: {artist} - {title} :: {e}")
-            if use_browser_cookies and "cookie" in last_error.lower():
+            if use_browser_cookies and not youtube_login_required(e) and "cookie" in last_error.lower():
                 YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN = True
                 log("Cookies do navegador falharam; desativando cookies para o restante desta execucao.")
 
@@ -1141,6 +1166,8 @@ def run_youtube_track(
         )
 
     if not final_path or not os.path.exists(final_path):
+        if youtube_login_required(last_error):
+            log("[IMD_YT_LOGIN] O YouTube pediu login.")
         log_error(f"[YOUTUBE] File not found after download: {artist} - {title} :: {last_error}")
         return "failed", None
 
@@ -1946,8 +1973,7 @@ def download_audio_url(url: str, audio_format: str, destination: str, name: str 
     base = safe_name(name).replace("%", "%%") if name else "%(title).160B"
     host = urllib.parse.urlparse(url).hostname or ""
     youtube = host in {"youtube.com", "youtu.be"} or host.endswith(".youtube.com")
-    opts = yt_dlp_opts(folder, base + " [%(id)s]", use_browser_cookies=youtube)
-    opts.update({
+    audio_options = {
         "format": "bestaudio/best",
         "extract_flat": False,
         "noplaylist": True,
@@ -1955,20 +1981,26 @@ def download_audio_url(url: str, audio_format: str, destination: str, name: str 
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": audio_format,
                             "preferredquality": str(QUALITY_AUDIO)}],
         "progress_hooks": [],
-    })
+    }
     completed = []
     def record_output(event):
         if event.get("status") == "finished":
             path = (event.get("info_dict") or {}).get("filepath")
             if path and os.path.isfile(path):
                 completed.append(path)
-    opts["postprocessor_hooks"] = [record_output]
+    audio_options["postprocessor_hooks"] = [record_output]
     log(f"Baixando áudio do link em {audio_format.upper()} para {folder}")
-    if sys.platform == "win32" and YTDLP_COOKIES_FROM_BROWSER == "imd-chrome" and opts.get("cookiesfrombrowser"):
-        wait_for_imd_chrome(opts["cookiesfrombrowser"][1])
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+        for authenticated in (False, True):
+            opts = youtube_options(folder, base + " [%(id)s]", authenticated)
+            opts.update(audio_options)
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url, download=True)
+                break
+            except yt_dlp.utils.DownloadError as exc:
+                if authenticated or not youtube or not youtube_login_required(exc) or not youtube_session_available():
+                    raise
     except yt_dlp.utils.DownloadError as error:
         if "requested format is not available" in str(error).lower():
             raise RuntimeError(

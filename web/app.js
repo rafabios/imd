@@ -403,6 +403,7 @@ function syncDownloadDestinations(config) {
 function renderConfigEditor(config) {
   syncDownloadDestinations(config);
   currentConfig = config;
+  updateYoutubeAccount();
   fieldTypes = new Map();
   configFormEl.innerHTML = "";
   configTabsEl.innerHTML = "";
@@ -543,16 +544,11 @@ function renderConversionTask(task) {
 
 function needsYoutubeLogin(task) {
   const failed = task?.status === "failed" || (task?.status === "succeeded" && task.progress?.failed > 0);
-  return failed && (task.logs || []).some(line =>
-    /sign in to confirm you(?:['’]re| are) not a bot|could not copy .*cookie database|failed to decrypt with DPAPI|could not find .*cookies database/i.test(line)
+  const logs = task?.logs || [];
+  const retry = logs.findLastIndex(line => line.includes("[IMD_YT_RETRY]"));
+  return failed && logs.slice(retry + 1).some(line =>
+    /IMD_YT_LOGIN|sign in to confirm (?:you(?:['’]re| are) not a bot|your age)|login required|sign in to (?:watch|view) this video|could not copy .*cookie database|failed to decrypt with DPAPI|could not find .*cookies database/i.test(line)
   );
-}
-
-function detectYoutubeBrowser(agent) {
-  if (/Edg\//.test(agent)) return "edge";
-  if (/Firefox\//.test(agent)) return "firefox";
-  if (/Chrome\//.test(agent) && !/OPR\/|Electron\/|Chromium\//.test(agent)) return "chrome";
-  return "";
 }
 
 // Only replay the exact request initiated in this tab, never a persisted worker command.
@@ -567,114 +563,165 @@ async function submitYoutubeRequest(endpoint, options) {
 }
 
 const loginNotice = document.querySelector("#youtube-login");
-const browserChoice = document.querySelector("#youtube-browser");
 const loginResult = document.querySelector("#youtube-login-result");
+const loginTitle = document.querySelector("#yt-title");
+const connectButton = document.querySelector("#youtube-connect");
+const cancelConnection = document.querySelector("#yt-cancel");
+const account = document.querySelector("#yt-account");
+let connection = null;
+let manualNotice = false;
+let dismissedLogin = "";
+
+function updateYoutubeAccount() {
+  const value = currentConfig.ytdlp?.cookies_from_browser;
+  account.hidden = !["chrome", "edge", "firefox", "imd-chrome", "imd-firefox"].includes(value);
+  document.querySelector("#yt-state").textContent = loginNotice.dataset.task
+    ? "YouTube · Requer login" : String(value).startsWith("imd-")
+    ? "YouTube · Sessão salva" : "YouTube · Navegador pessoal";
+}
+
 function refreshLoginNotice() {
   const route = location.hash.slice(1) || "dashboard";
-  loginNotice.hidden = !loginNotice.dataset.task || !["dashboard", "download", "youtube", "spotify", "batches", "tasks", "import", "sheets"].includes(route);
+  const relevant = ["dashboard", "download", "youtube", "spotify", "batches", "tasks", "import", "sheets"].includes(route);
+  loginNotice.hidden = !manualNotice && (!loginNotice.dataset.task || !relevant);
 }
 
-function offerDedicatedSession(task, configured) {
-  return needsYoutubeLogin(task) && (["chrome", "edge", "firefox", "imd-chrome"].includes(configured)
-    || task.logs.some(line => /cookie database|cookies database|decrypt with DPAPI/i.test(line)));
+function showLogin(title, message, waiting = false) {
+  loginTitle.textContent = title;
+  loginResult.textContent = message;
+  connectButton.hidden = waiting;
+  cancelConnection.hidden = !waiting && !manualNotice;
+  cancelConnection.textContent = waiting ? "Cancelar" : "Fechar";
+  refreshLoginNotice();
 }
 
-const connectButton = document.querySelector("#youtube-connect");
-const confirmButton = document.querySelector("#youtube-confirm");
-connectButton.addEventListener("click", async () => {
-  const taskId = loginNotice.dataset.task;
-  connectButton.disabled = true;
-  loginResult.textContent = "Abrindo o YouTube…";
-  try {
-    const response = await fetch("/api/youtube/connect-chrome", {
-      method: "POST", headers: {"X-IMD-Action": "connect-youtube"},
-    });
-    const result = await response.json();
-    if (loginNotice.dataset.task !== taskId) return;
-    document.querySelector("#youtube-finish").hidden = !result.ok;
-    loginResult.textContent = result.ok ? "" : result.error || "Reinicie o IMD para usar a nova conexão pelo Chrome.";
-  } catch (error) {
-    loginResult.textContent = friendlyError(error);
-  } finally {
-    connectButton.disabled = false;
-  }
-});
-confirmButton.addEventListener("click", () => saveYoutubeSession("imd-chrome", confirmButton));
-document.querySelector("#youtube-login-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  saveYoutubeSession(browserChoice.value, event.currentTarget.querySelector("button"));
-});
+async function sessionAction(action, ticket = "") {
+  const response = await fetch("/api/youtube/" + action, {
+    method: "POST", headers: {"X-IMD-Action": "connect-youtube", "X-IMD-Window": ticket},
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error(data.error || "Reinicie o IMD para conectar.");
+  return data;
+}
 
-async function saveYoutubeSession(choice, button) {
-  const taskId = loginNotice.dataset.task;
-  const retry = lastYoutubeRequest?.id === taskId ? lastYoutubeRequest : null;
-  connectButton.disabled = confirmButton.disabled = button.disabled = browserChoice.disabled = true;
-  loginResult.textContent = "Salvando…";
-  try {
-    const response = await fetch("/api/config");
-    const data = await response.json();
-    if (!response.ok || !data.ok) throw new Error("Não foi possível carregar as configurações.");
-    data.config.ytdlp.cookies_from_browser = choice;
-    const saved = await fetch("/api/config", {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({config: data.config}),
-    });
-    const result = await saved.json();
-    if (!saved.ok || !result.ok) throw new Error(result.error || "Não foi possível salvar.");
-    currentConfig.ytdlp = {...currentConfig.ytdlp, cookies_from_browser: choice};
-    const field = document.querySelector('[data-path="ytdlp.cookies_from_browser"]');
-    if (field) {
-      if (choice === "imd-chrome" && !field.querySelector('[value="imd-chrome"]')) {
-        field.add(new Option("Sessão do IMD", choice));
-      }
-      field.value = choice;
+async function setYoutubeSession(choice) {
+  const data = await (await fetch("/api/config")).json();
+  if (!data.ok) throw new Error("Não foi possível carregar as configurações.");
+  data.config.ytdlp.cookies_from_browser = choice;
+  const saved = await fetch("/api/config", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({config: data.config}),
+  });
+  const result = await saved.json();
+  if (!saved.ok || !result.ok) throw new Error(result.error || "Não foi possível salvar.");
+  currentConfig.ytdlp = {...currentConfig.ytdlp, cookies_from_browser: choice};
+  const field = document.querySelector('[data-path="ytdlp.cookies_from_browser"]');
+  if (field) {
+    if (choice === "imd-chrome" && !field.querySelector('[value="imd-chrome"]')) {
+      field.add(new Option("Sessão do IMD", choice));
     }
-    loginResult.textContent = "Navegador salvo. Inicie o download novamente.";
-    if (!retry || downloadRunning || activeDownloadTaskId !== taskId) return;
-    loginResult.textContent = "Tentando novamente…";
-    const started = await submitYoutubeRequest(retry.endpoint, retry.options);
-    const download = await started.json();
-    if (!started.ok || !download.ok) throw new Error(download.error || "Não foi possível tentar novamente.");
-    renderDownloadTask(download.task);
+    field.value = choice;
+  }
+  updateYoutubeAccount();
+}
+
+function pendingYoutubeRetry(id) {
+  return id && lastYoutubeRequest?.id === id && activeDownloadTaskId === id && !downloadRunning
+    ? lastYoutubeRequest : null;
+}
+
+async function connectYoutube(switching = false) {
+  if (connection) return;
+  account.open = false;
+  manualNotice = true;
+  const attempt = connection = {};
+  document.querySelector("#yt-switch").disabled = true;
+  const taskId = switching ? "" : loginNotice.dataset.task;
+  const retry = pendingYoutubeRetry(taskId);
+  showLogin("Abrindo o YouTube…", "Pode manter seu Chrome aberto.", true);
+  loginNotice.scrollIntoView({block: "center"});
+  try {
+    const {ticket} = await sessionAction("connect-chrome");
+    if (connection !== attempt) return;
+    if (!ticket) throw new Error("Reinicie o IMD para ativar a conexão automática.");
+    showLogin(switching ? "Escolha a outra conta no YouTube" : "Entre no YouTube",
+      "Feche só a janela que o IMD abriu. " + (retry ? "O download continuará sozinho." : "O IMD vai salvar sua escolha."), true);
+    const deadline = Date.now() + 600000;
+    while (connection === attempt) {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      if (connection !== attempt) return;
+      if (Date.now() > deadline) throw new Error("Tempo esgotado. Conecte novamente quando quiser.");
+      if (!(await sessionAction("window", ticket)).closed) continue;
+      if (connection !== attempt) return;
+      cancelConnection.disabled = true;
+      await setYoutubeSession("imd-chrome");
+      if (connection !== attempt) return;
+      if (retry && pendingYoutubeRetry(taskId) === retry) {
+        const response = await submitYoutubeRequest(retry.endpoint, retry.options);
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Tente baixar novamente.");
+        manualNotice = false;
+        connection = null;
+        renderDownloadTask(data.task);
+      } else {
+        dismissedLogin = taskId;
+        loginNotice.dataset.task = "";
+        updateYoutubeAccount();
+        showLogin("Sessão salva", "A conta será verificada quando o YouTube pedir login. Inicie o download quando quiser.");
+        connectButton.hidden = true;
+      }
+      return;
+    }
   } catch (error) {
-    loginResult.textContent = friendlyError(error);
+    if (connection === attempt) showLogin("Não foi possível concluir", friendlyError(error));
   } finally {
-    connectButton.disabled = confirmButton.disabled = button.disabled = browserChoice.disabled = false;
+    if (connection === attempt) connection = null;
+    if (!connection) document.querySelector("#yt-switch").disabled = false;
+    cancelConnection.disabled = false;
   }
 }
+
+connectButton.addEventListener("click", () => connectYoutube());
+document.querySelector("#yt-switch").addEventListener("click", () => connectYoutube(true));
+cancelConnection.addEventListener("click", () => {
+  connection = null;
+  manualNotice = false;
+  showLogin("Conecte sua conta do YouTube", "O YouTube pediu uma confirmação para continuar.");
+});
+document.querySelector("#yt-disconnect").addEventListener("click", async () => {
+  account.open = false;
+  connection = null;
+  manualNotice = true;
+  try {
+    await setYoutubeSession("off");
+    showLogin("YouTube desconectado", "O IMD deixou de usar sua conta. Seu login no Chrome foi mantido.");
+    connectButton.hidden = !loginNotice.dataset.task;
+  } catch (error) {
+    showLogin("Não foi possível desconectar", friendlyError(error));
+  }
+  loginNotice.scrollIntoView({block: "center"});
+});
 
 function renderDownloadTask(task) {
   const loginRequired = needsYoutubeLogin(task);
   if (loginRequired && lastYoutubeRequest?.id === task.id && (task.progress?.new > 0 || task.progress?.existing > 0)) {
     lastYoutubeRequest = null;
   }
-  const loginTask = loginRequired ? task.id : "";
+  const loginTask = loginRequired && task.id !== dismissedLogin ? task.id : "";
+  if ((task?.id ?? null) !== activeDownloadTaskId) {
+    connection = null;
+    manualNotice = false;
+  }
   const loginChanged = loginNotice.dataset.task !== loginTask;
-  if (loginChanged) {
+  if (loginChanged && !manualNotice) {
     loginNotice.dataset.task = loginTask;
-    const browserError = loginRequired && task.logs.some(line => /cookie database|cookies database|decrypt with DPAPI/i.test(line));
-    loginNotice.querySelector("strong").textContent = browserError
-      ? "O IMD não conseguiu acessar a sessão. Você pode usar uma sessão separada."
-      : "O YouTube pediu confirmação de login no último download.";
-    const savedBrowser = currentConfig.ytdlp?.cookies_from_browser;
-    const dedicated = offerDedicatedSession(task, savedBrowser);
-    document.querySelector("#youtube-dedicated").hidden = !dedicated;
-    document.querySelector("#youtube-finish").hidden = true;
-    document.querySelector("#youtube-instruction").hidden = dedicated;
-    document.querySelector("#youtube-login-form").hidden = dedicated;
-    document.querySelector("#youtube-login-form").nextElementSibling.hidden = dedicated;
-    confirmButton.textContent = loginTask && lastYoutubeRequest?.id === loginTask
-      ? "Já entrei, tentar novamente" : "Já entrei, salvar sessão";
-    browserChoice.value = ["chrome", "edge", "firefox"].includes(savedBrowser)
-      ? savedBrowser : detectYoutubeBrowser(navigator.userAgent);
-    loginNotice.querySelector("button").textContent = loginTask && lastYoutubeRequest?.id === loginTask
-      ? "Usar este navegador e tentar de novo" : "Salvar navegador";
-    loginResult.textContent = "";
+    updateYoutubeAccount();
+    showLogin("Conecte sua conta do YouTube", loginTask && lastYoutubeRequest?.id === loginTask
+      ? "O YouTube pediu uma confirmação. Depois de entrar, o download continuará sozinho."
+      : "O YouTube pediu uma confirmação. Entre na conta e inicie o download novamente.");
   }
   refreshLoginNotice();
-  if (loginChanged && !loginNotice.hidden) {
-    loginNotice.scrollIntoView({ block: "center" });
-  }
+  if (loginChanged && !loginNotice.hidden) loginNotice.scrollIntoView({ block: "center" });
   const running = ["pending", "running", "canceling"].includes(task?.status);
   downloadRunning = running;
   quickSubmitEl.disabled = quickSubmitting || running;
@@ -701,7 +748,7 @@ function renderDownloadTask(task) {
   if (waitingChrome) downloadStatusEl.textContent = task.status === "running"
     ? "Feche só a janela do Chrome aberta pelo IMD. O download continuará sozinho."
     : "Tempo esgotado. Feche só a janela do Chrome aberta pelo IMD e tente novamente.";
-  let homeStatus = downloadStatusEl.textContent;
+  let homeStatus = loginTask ? "Aguardando login no YouTube" : downloadStatusEl.textContent;
   if (task.status === "succeeded" && failed > 0) {
     homeStatus = added > 0 ? `${added} baixada(s) · ${failed} com falha` : "Nenhum download concluído";
   } else if (task.status === "succeeded" && added > 0) {
@@ -711,7 +758,7 @@ function renderDownloadTask(task) {
   }
   if (homeDownloadStatusEl.textContent !== homeStatus) homeDownloadStatusEl.textContent = homeStatus;
   homeDownloadStatusEl.dataset.state = failed > 0 ? "failed" : task.status;
-  document.querySelector("#audio-feedback").textContent = waitingChrome ? homeStatus : loginRequired ? "Veja as instruções para conectar o YouTube no topo da tela." : ({
+  document.querySelector("#audio-feedback").textContent = waitingChrome ? homeStatus : loginTask ? "Veja as instruções para conectar o YouTube no topo da tela." : ({
     succeeded: "Processamento concluído. Confira o destino nos detalhes abaixo.",
     failed: "Não foi possível concluir. Abra os detalhes técnicos para ver o motivo.",
     canceled: "Operação cancelada.",
@@ -1332,7 +1379,7 @@ async function startDownload() {
       return;
     }
     if (source === "google_sheet") {
-      const response = await fetch("/api/download/start", {
+      const response = await submitYoutubeRequest("/api/download/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ options: collectDownloadOptions() }),
@@ -2022,6 +2069,11 @@ function showScreen(id) {
     link.classList.toggle("active", active);
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-download-shortcut]").forEach(button => {
+    const targetRoute = {audio_link: "download", youtube_search: "youtube", spotify_playlist: "spotify", soundcloud_link: "soundcloud"}[button.dataset.downloadShortcut];
+    if (route === targetRoute) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
   if (location.hash !== `#${route}`) history.pushState(null, "", `#${route}`);
   document.querySelector(".topbar h1").textContent = route === "dashboard" ? "Início" : target.querySelector("h2")?.textContent || "IMD";

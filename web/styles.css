@@ -1445,8 +1445,58 @@ main.content > section { max-width: 1280px; margin-inline: auto; }
 .soundcloud-action { background: linear-gradient(135deg, #ed710a, #b44200); color: white; }
 .audio-link-panel #soundcloud-url { min-height: 54px; font-size: 17px; }
 
-.youtube-login { margin-bottom: 18px; border-left: 4px solid var(--gold); }
-.youtube-login summary { cursor: pointer; margin-top: 10px; font-weight: 700; color: var(--accent-strong); }
-.youtube-login form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.youtube-login label { display: grid; gap: 6px; }
-.youtube-login select { font: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.topbar, .youtube-login { max-width: 1280px; margin-inline: auto; }
+.topbar, .top-status { flex-wrap: wrap; gap: 12px; }
+.top-status { display: flex; align-items: center; }
+#yt-account { position: relative; font-size: 14px; }
+#yt-account summary {
+  cursor: pointer; padding: 9px 14px; background: white; border: 1px solid var(--line);
+  border-radius: 22px; color: var(--accent-strong); font-weight: 650;
+}
+.yt-actions {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; width: min(265px, 85vw);
+  display: grid; gap: 4px; padding: 8px; background: white; border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: var(--shadow);
+}
+.yt-actions button { text-align: left; background: white; color: var(--ink); padding: 12px; box-shadow: none; }
+.yt-actions button:hover { background: var(--surface-strong); }
+.yt-actions small { padding: 6px 12px; color: var(--muted); line-height: 1.5; }
+.youtube-login {
+  display: flex; gap: 16px; align-items: center; padding: 20px 24px;
+  margin-bottom: 20px; border: 1px solid #c2dedb; border-radius: 18px;
+  background: linear-gradient(110deg, white 30%, #effaf7); box-shadow: 0 6px 20px #192e3810;
+}
+.yt-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: #fff1f2; }
+.yt-copy { flex: 1; min-width: 0; }
+.yt-copy strong { font-size: 17px; }
+.yt-copy p { margin: 5px 0 0; font-size: 14px; color: #465967; line-height: 1.5; }
+.youtube-login button { min-height: 46px; border-radius: 12px; }
+#youtube-connect { background: var(--accent-strong); color: white; }
+.quick-entry button { min-height: 56px; border-radius: 12px; }
+.sidebar-action[aria-current="page"] { outline: 2px solid white; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .youtube-login { flex-wrap: wrap; padding: 16px; gap: 12px; }
+  .youtube-login button { width: 100%; }
+  .yt-actions { left: 0; right: auto; }
+  .top-status { width: 100%; justify-content: space-between; }
+}
+
+.sidebar-actions .sidebar-action {
+  --marker: #92dfce;
+  display: flex; align-items: center; gap: 12px;
+  background: #ffffff0d; border: 1px solid #ffffff14; box-shadow: none;
+}
+.sidebar-action::before {
+  content: ""; width: 4px; height: 18px; background: var(--marker); border-radius: 4px;
+}
+.sidebar-actions .spotify-action { --marker: #42de88; }
+.sidebar-actions .youtube-action { --marker: #ff6273; }
+.sidebar-actions .soundcloud-action { --marker: #ff9041; }
+.sidebar-actions .analysis-action { --marker: #65c5ff; }
+.sidebar-actions .tag-action { --marker: #b496ff; }
+.sidebar-actions .folder-action { --marker: #ffbf50; }
+.sidebar-actions .sidebar-action:is(:hover, [aria-current="page"]) {
+  background: #ffffff18; border-color: var(--marker); outline: none;
+}
+.topbar { align-items: center; background: #ffffffef; box-shadow: 0 6px 20px #192e380c; }
+.panel.youtube-login::before, .home-section .panel::before { display: none; }

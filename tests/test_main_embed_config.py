@@ -1014,7 +1014,7 @@ def test_direct_audio_uses_source_without_music_search(app, monkeypatch, tmp_pat
     monkeypatch.setattr(app, "build_search_queries", lambda *args: pytest.fail("Music search must not run"))
     monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "firefox")
     app.download_audio_url(source_url, "wav", str(tmp_path), "100% voice")
-    assert captured.get("cookiesfrombrowser") == (("firefox",) if "youtu.be" in source_url else None)
+    assert "cookiesfrombrowser" not in captured
     assert captured["postprocessors"][0]["preferredcodec"] == "wav"
     assert captured["ignoreerrors"] is False
     assert captured["noplaylist"] is True
@@ -1089,3 +1089,41 @@ def test_chrome_wait_stops_when_locked(app, monkeypatch, tmp_path):
     monkeypatch.setattr(type(tmp_path), "open", MagicMock(side_effect=PermissionError()))
     with pytest.raises(RuntimeError, match="bloqueada"):
         app.wait_for_imd_chrome(tmp_path, timeout=0)
+
+@pytest.mark.parametrize("url,error,count", [
+    ("https://youtu.be/abcdefghijk", "Sign in to confirm you’re not a bot", 2),
+    ("https://youtu.be/abcdefghijk", "Requested format is not available", 1),
+    ("https://soundcloud.com/artist/track", "Login required", 1),
+])
+def test_session_only_on_youtube_login(app, monkeypatch, tmp_path, url, error, count):
+    from unittest.mock import MagicMock
+    mock = MagicMock()
+    mock.return_value.__enter__.return_value.extract_info.side_effect = [
+        app.yt_dlp.utils.DownloadError(error), {"id": "ok"}]
+    monkeypatch.setattr(app.yt_dlp, "YoutubeDL", mock)
+    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "chrome")
+    monkeypatch.setattr(app, "YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN", False)
+    monkeypatch.setattr(app, "load_history", set)
+    monkeypatch.setattr(app, "save_history", lambda history: None)
+    if count == 1:
+        with pytest.raises(RuntimeError):
+            app.download_audio_url(url, "wav", str(tmp_path))
+    else:
+        app.download_audio_url(url, "wav", str(tmp_path))
+        assert mock.call_args.args[0]["cookiesfrombrowser"] == ("chrome",)
+    assert mock.call_count == count
+    assert "cookiesfrombrowser" not in mock.call_args_list[0].args[0]
+
+
+def test_search_uses_session_only_on_login(app, monkeypatch, tmp_path):
+    from unittest.mock import MagicMock
+    mock = MagicMock()
+    mock.return_value.__enter__.return_value.extract_info.side_effect = app.yt_dlp.utils.DownloadError("Login required")
+    monkeypatch.setattr(app.yt_dlp, "YoutubeDL", mock)
+    monkeypatch.setattr(app, "YTDLP_COOKIES_FROM_BROWSER", "edge")
+    monkeypatch.setattr(app, "YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN", False)
+    monkeypatch.setattr(app, "log_error", lambda message: None)
+    app.run_youtube_track("Artist", "Track", "Genre", set(), target_folder=str(tmp_path), use_history=False)
+    assert mock.call_count == 2
+    assert "cookiesfrombrowser" not in mock.call_args_list[0].args[0]
+    assert mock.call_args.args[0]["cookiesfrombrowser"] == ("edge",)

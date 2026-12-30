@@ -454,7 +454,24 @@ def environment_payload() -> Dict[str, Any]:
     return {"ok": True, "checks": checks}
 
 
+YOUTUBE_WINDOW = None
+
+
+def youtube_window_status(ticket):
+    window = YOUTUBE_WINDOW
+    if not window or window[0] != ticket:
+        return {"ok": False, "error": "Conexão interrompida. Abra o YouTube novamente."}
+    exit_code = window[1].poll()
+    if exit_code not in (None, 0):
+        return {"ok": False, "error": "A janela do Chrome foi interrompida. Tente novamente."}
+    return {"ok": True, "closed": exit_code == 0}
+
+
 def open_youtube_session():
+    global YOUTUBE_WINDOW
+    if YOUTUBE_WINDOW and YOUTUBE_WINDOW[1].poll() is None:
+        return {"ok": True, "ticket": YOUTUBE_WINDOW[0]}
+
     candidates = [
         Path(os.environ[key]) / "Google" / "Chrome" / "Application" / "chrome.exe"
         for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(key)
@@ -467,11 +484,12 @@ def open_youtube_session():
         return {"ok": False, "missing": True, "error": "Não encontrei o Google Chrome neste computador."}
     profile = youtube_session_dir()
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-    subprocess.Popen([chrome, f"--user-data-dir={profile}", "--profile-directory=Default",
-                      "--no-first-run", "--no-default-browser-check", "--new-window",
+    process = subprocess.Popen([chrome, f"--user-data-dir={profile}", "--profile-directory=Default",
+                      "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--new-window",
                       "https://www.youtube.com/"], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return {"ok": True}
+    YOUTUBE_WINDOW = (uuid.uuid4().hex, process)
+    return {"ok": True, "ticket": YOUTUBE_WINDOW[0]}
 
 
 def open_music_folder() -> Dict[str, Any]:
@@ -1239,12 +1257,17 @@ class AppHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json({"ok": False, "error": format_error(e)}, status=500)
             return
-        if parsed.path == "/api/youtube/connect-chrome":
+        if parsed.path in ("/api/youtube/connect-chrome", "/api/youtube/window"):
             if self.headers.get("X-IMD-Action") != "connect-youtube":
                 self.send_json({"ok": False, "error": "Abra a conexão pelo painel."}, status=403)
                 return
             try:
-                self.send_json(open_youtube_session())
+                with TASK_LOCK:
+                    if parsed.path.endswith("/window"):
+                        result = youtube_window_status(self.headers.get("X-IMD-Window"))
+                    else:
+                        result = open_youtube_session()
+                self.send_json(result)
             except OSError:
                 self.send_json({"ok": False, "error": "Não foi possível abrir a janela do Chrome."}, status=400)
             return

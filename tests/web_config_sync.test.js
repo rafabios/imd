@@ -32,7 +32,7 @@ test('both save and reload apply the shared config renderer', () => {
   assert.match(source, /function renderConfigEditor\(config\)\s*\{\s*syncDownloadDestinations\(config\);\s*currentConfig = config;/);
 });
 
-const loginCheck = vm.runInNewContext('(' + source.slice(source.indexOf('function needsYoutubeLogin('), source.indexOf('function detectYoutubeBrowser(')) + ')');
+const loginCheck = vm.runInNewContext('(' + source.slice(source.indexOf('function needsYoutubeLogin('), source.indexOf('// Only replay')) + ')');
 test('YouTube login challenge in a direct download or a partially failed batch', () => {
   const logs = ['ERROR: [youtube] n47U-v3v1-Q: Sign in to confirm you’re not a bot.'];
   assert.ok(loginCheck({status:'failed', logs}));
@@ -43,14 +43,6 @@ test('YouTube login challenge in a direct download or a partially failed batch',
   assert.ok(!loginCheck(null));
 });
 
-test('suggests a supported desktop browser without treating Edge as Chrome', () => {
-  const detect = vm.runInNewContext('(' + source.slice(source.indexOf('function detectYoutubeBrowser('), source.indexOf('// Only replay')) + ')');
-  assert.equal(detect('Chrome/145 Edg/145'), 'edge');
-  assert.equal(detect('Firefox/140'), 'firefox');
-  assert.equal(detect('Chrome/145 Safari/537'), 'chrome');
-  assert.equal(detect('Chrome/145 Electron/40'), '');
-  assert.equal(detect('Safari/537'), '');
-});
 test('retries the same link and options and tracks the new task', async () => {
   const calls = [];
   const context = vm.createContext({fetch: async (url, options) => {
@@ -64,34 +56,21 @@ test('retries the same link and options and tracks the new task', async () => {
   assert.equal(vm.runInContext('lastYoutubeRequest.id', context), 2);
 });
 
-test('dedicated login is a fallback only after the normal session fails', () => {
-  const offer = vm.runInNewContext('(' + source.slice(source.indexOf('function offerDedicatedSession('), source.indexOf('const connectButton =')) + ')', {needsYoutubeLogin: loginCheck});
-  const task = {status:'failed', logs:['Sign in to confirm you’re not a bot']};
-  assert.ok(!offer(task, null));
-  assert.ok(!offer(task, 'off'));
-  assert.ok(offer(task, 'chrome'));
-  assert.ok(offer({...task, logs:['ERROR: Could not copy Chrome cookie database.']}, null));
-  assert.ok(!offer({...task, status:'succeeded'}, 'chrome'));
-  assert.ok(!offer({...task, logs:['FileNotFoundError']}, 'chrome'));
+test('only the final attempt can request a login', () => {
+  const logs = ['Sign in to confirm you’re not a bot', '[IMD_YT_RETRY]', 'Requested format is not available'];
+  assert.ok(!loginCheck({status:'failed', logs}));
+  assert.ok(loginCheck({status:'failed', logs:[...logs, 'IMD_YT_LOGIN']}));
+  assert.ok(loginCheck({status:'failed', logs:['Could not copy Chrome cookie database']}));
 });
 
-test('Chrome failure brings the connection button into view once across polls', () => {
-  let scrolls = 0;
-  const notice = {dataset:{}, querySelector:()=>({}), scrollIntoView:()=>scrolls++};
-  const dedicated = {};
-  const context = vm.createContext({
-    loginNotice:notice, location:{hash:'#download'}, currentConfig:{ytdlp:{cookies_from_browser:'chrome'}},
-    document:{querySelector:id=>id === '#youtube-dedicated' ? dedicated : {nextElementSibling:{}}},
-    confirmButton:{}, browserChoice:{}, loginResult:{}, lastYoutubeRequest:null, needsYoutubeLogin:loginCheck
-  });
-  vm.runInContext(source.slice(source.indexOf('function refreshLoginNotice('), source.indexOf('const connectButton ='))
-    + source.slice(source.indexOf('function renderDownloadTask(')).split('  const running =')[0] + '}', context);
-  const task = {id:'wav', status:'running', logs:['ERROR: Could not copy Chrome cookie database.']};
-  context.renderDownloadTask(task);
-  assert.ok(notice.hidden);
-  task.status = 'failed';
-  context.renderDownloadTask(task);
-  context.renderDownloadTask(task);
-  assert.equal(dedicated.hidden, false);
-  assert.equal(scrolls, 1);
+test('only retry the current failed task in this tab', () => {
+  const context = vm.createContext({lastYoutubeRequest:{id:'one'}, activeDownloadTaskId:'one', downloadRunning:false});
+  vm.runInContext(source.slice(source.indexOf('function pendingYoutubeRetry'), source.indexOf('async function connectYoutube')), context);
+  assert.ok(context.pendingYoutubeRetry('one'));
+  assert.ok(!context.pendingYoutubeRetry('two'));
+  context.downloadRunning = true;
+  assert.ok(!context.pendingYoutubeRetry('one'));
+  context.downloadRunning = false;
+  context.activeDownloadTaskId = 'two';
+  assert.ok(!context.pendingYoutubeRetry('one'));
 });
