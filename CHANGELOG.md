@@ -1,5 +1,14 @@
 # Histórico de versões do IMD
 
+## v2.0.0-alpha.8 — 31/12/2026
+
+- Adiciona seletores de pasta para destino dos downloads, biblioteca e conversão, usando o diálogo nativo do sistema.
+- Mostra caminhos do Windows no formato habitual e salva a pasta escolhida nas preferências compartilhadas do IMD.
+- Permite organizar downloads por subpastas no campo de categoria, por exemplo `Vozes/Femininas`.
+- Pacotes experimentais para Windows e macOS; Linux ainda não tem instalador.
+
+[Pré-release v2.0.0-alpha.8](https://github.com/rafabios/imd/releases/tag/v2.0.0-alpha.8)
+
 ## v2.0.0-alpha.7 — 31/12/2026
 
 - Primeira pré-release instalável da interface IMD V2, com Setup e MSI para Windows e DMGs para Mac Intel e Apple Silicon.
