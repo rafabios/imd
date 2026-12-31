@@ -113,6 +113,7 @@ jobs:
           test -x "$ffmpeg_dir/ffmpeg"
           test -x "$ffmpeg_dir/ffprobe"
           echo "FFMPEG_DIR=$ffmpeg_dir" >> "$GITHUB_ENV"
+          echo "IMD_FFMPEG_DIR=$ffmpeg_dir" >> "$GITHUB_ENV"
           "$ffmpeg_dir/ffmpeg" -version
           "$ffmpeg_dir/ffprobe" -version
 
