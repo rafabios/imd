@@ -57,10 +57,13 @@ jobs:
         run: |
           import os, re
           tag = os.environ["RELEASE_TAG"]
-          if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
-              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH")
+          match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?", tag)
+          if not match:
+              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-alpha.N")
+          product_version = ".".join(match.group(i) for i in (1, 2, 3))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
-              output.write(f"PRODUCT_VERSION={tag[1:]}\n")
+              output.write(f"PRODUCT_VERSION={product_version}\n")
+              output.write(f"RELEASE_VERSION={tag[1:]}\n")
 
       - name: Install Python dependencies
         run: |
@@ -177,7 +180,7 @@ jobs:
         shell: bash
         run: |
           stage_dir="$RUNNER_TEMP/imd-dmg-${{ matrix.asset_arch }}"
-          versioned_dmg="release/IMD-Insane-Music-Downloader-$PRODUCT_VERSION-macOS-${{ matrix.asset_arch }}.dmg"
+          versioned_dmg="release/IMD-Insane-Music-Downloader-$RELEASE_VERSION-macOS-${{ matrix.asset_arch }}.dmg"
           latest_dmg="release/IMD-Insane-Music-Downloader-latest-macOS-${{ matrix.asset_arch }}.dmg"
           rm -rf "$stage_dir"
           mkdir -p "$stage_dir" release

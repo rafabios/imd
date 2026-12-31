@@ -1,7 +1,7 @@
 ﻿#define MyAppName "IMD Insane Music Downloader"
 #define MyAppExeName "IMD.exe"
 #define MyAppPublisher "IMD"
-#define MyAppVersion GetEnv("PRODUCT_VERSION")
+#define MyAppVersion GetEnv("RELEASE_VERSION")
 
 [Setup]
 AppId={{7FBA81F6-19D2-461F-8BA2-657A5A2C696B}

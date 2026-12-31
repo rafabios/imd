@@ -1,5 +1,13 @@
 # Histórico de versões do IMD
 
+## v2.0.0-alpha.7 — 31/12/2026
+
+- Primeira pré-release instalável da interface IMD V2, com Setup e MSI para Windows e DMGs para Mac Intel e Apple Silicon.
+- Inclui busca e player integrado, análise de biblioteca com waveform/BPM/tonalidade, fila em segundo plano, presets e conversão de áudio.
+- Pacotes experimentais; a linha estável v1.3.1 continua disponível separadamente.
+
+[Pré-release v2.0.0-alpha.7](https://github.com/rafabios/imd/releases/tag/v2.0.0-alpha.7)
+
 ## v1.3.1 — 30/12/2026
 
 ### YouTube e downloads

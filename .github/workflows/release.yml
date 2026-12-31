@@ -40,6 +40,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           name: IMD Insane Music Downloader ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: notes.md
           fail_on_unmatched_files: true
           files: release/*
