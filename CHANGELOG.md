@@ -5,6 +5,7 @@
 - Adiciona seletores de pasta para destino dos downloads, biblioteca e conversão, usando o diálogo nativo do sistema.
 - Mostra caminhos do Windows no formato habitual e salva a pasta escolhida nas preferências compartilhadas do IMD.
 - Permite organizar downloads por subpastas no campo de categoria, por exemplo `Vozes/Femininas`.
+- Explica que, após entrar, é preciso fechar apenas a janela extra do IMD para salvar a sessão e retomar o download; o Chrome pessoal continua aberto.
 - Pacotes experimentais para Windows e macOS; Linux ainda não tem instalador.
 
 [Pré-release v2.0.0-alpha.8](https://github.com/rafabios/imd/releases/tag/v2.0.0-alpha.8)
