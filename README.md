@@ -28,7 +28,7 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 ## IMD V2 — Alpha 7
 
-A V2 é uma interface experimental em desenvolvimento, separada da versão estável v1.3.1. Ela reúne downloads por link ou busca, player integrado, análise de áudio e biblioteca em um fluxo mais simples.
+A V2 Alpha 7 está disponível para download como versão experimental, separada da versão estável v1.3.1. Ela reúne downloads por link ou busca, player integrado, análise de áudio e biblioteca em um fluxo mais simples.
 
 Na Alpha 7, a V2 inclui:
 
@@ -38,7 +38,9 @@ Na Alpha 7, a V2 inclui:
 - edição de metadados da biblioteca, presets para Vozes, Samples e Músicas, configurações de download e conversão de áudio;
 - sessão do YouTube em um perfil próprio do Chrome, sem substituir o navegador pessoal.
 
-A Alpha 7 ainda não tem instalador publicado. Para abrir a interface usando o código-fonte, siga **Executar pelo código-fonte** e acesse `http://127.0.0.1:8765/v2/` depois que o IMD iniciar. O código está na [branch codex/v2](https://github.com/rafabios/imd/tree/codex/v2); o [plano da V2](PLANO-V2.md) registra recursos e próximos passos.
+**Baixe a Alpha 7:** [Windows Setup.exe](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7-Setup.exe) · [Windows MSI](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7.msi) · [macOS Apple Silicon](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7-macOS-Apple-Silicon.dmg) · [macOS Intel](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7-macOS-Intel.dmg) · [Release e checksums](https://github.com/rafabios/imd/releases/tag/v2.0.0-alpha.7).
+
+Como é uma versão alpha, pode conter bugs e ainda não substitui a v1.3.1 estável. Para abrir a interface usando o código-fonte, siga **Executar pelo código-fonte** e acesse `http://127.0.0.1:8765/v2/` depois que o IMD iniciar. O código está na [branch codex/v2](https://github.com/rafabios/imd/tree/codex/v2); o [plano da V2](PLANO-V2.md) registra recursos e próximos passos.
 
 ## O que é o IMD
 
