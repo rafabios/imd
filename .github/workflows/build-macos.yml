@@ -73,6 +73,9 @@ jobs:
           python -m pip check
           python -c 'import llvmlite, numba; assert llvmlite.__version__ == "0.43.0"; assert numba.__version__ == "0.60.0"; print("numba/llvmlite wheels OK")'
 
+      - name: Create CI config
+        run: cp config.sample.yaml config.yaml
+
       - name: Install and locate FFmpeg
         shell: bash
         run: |
