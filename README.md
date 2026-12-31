@@ -34,6 +34,7 @@ Na Alpha 8, a V2 inclui:
 
 - busca de faixas no YouTube e player integrado;
 - forma de onda, repetição A–B, BPM e tonalidade, com visualização tradicional ou roda Camelot;
+- capas locais ou miniaturas do YouTube quando o arquivo não tem capa embutida;
 - análises salvas, análise da biblioteca em lote e fila de downloads processada em segundo plano enquanto o IMD continua aberto;
 - edição de metadados da biblioteca, presets para Vozes, Samples e Músicas, configurações de download e conversão de áudio;
 - seleção de pasta em uma janela do sistema e categorias que podem criar subpastas, como `Vozes/Femininas`;
