@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 from io import BytesIO
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -1080,7 +1081,7 @@ def test_audio_link_rejects_invalid_format():
     assert not app_server.start_download_task({"audio_url": "https://youtu.be/abcdefghijk", "audio_format": "exe"})["ok"]
 
 
-@pytest.mark.parametrize("genre", ["../escape", "..", "C:\\escape", "Vozes/Outra", "NUL", "CON.txt"])
+@pytest.mark.parametrize("genre", ["../escape", "..", "C:\\escape", "/Vozes", "Vozes/", "Vozes//Outra", "NUL", "CON.txt"])
 def test_audio_category_rejects_invalid_folder(genre, tmp_path):
     result = app_server.start_audio_download_task({
         "audio_url": "https://youtu.be/abcdefghijk", "audio_genre": genre,
@@ -1088,6 +1089,17 @@ def test_audio_category_rejects_invalid_folder(genre, tmp_path):
     })
     assert result["ok"] is False
     assert not app_server.TASKS
+
+
+def test_audio_category_accepts_nested_folders(tmp_path):
+    command = app_server.start_audio_download_task({
+        "audio_url": "https://youtu.be/abcdefghijk",
+        "audio_genre": "Samples/Vozes/Femininas",
+        "audio_destination": str(tmp_path),
+    }, prepare_only=True)
+
+    destination = command[command.index("--audio-destination") + 1]
+    assert Path(destination) == tmp_path / "Samples" / "Vozes" / "Femininas"
 
 
 @pytest.mark.parametrize("url", ["https://soundcloud.com/artist", "https://soundcloud.com/artist/sets/album", "https://soundcloud.com/artist/tracks", "https://soundcloud.com.evil.test/artist/song", "https://youtu.be/abcdefghijk", "file:///artist/song"])

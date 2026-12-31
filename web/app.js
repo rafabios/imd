@@ -638,14 +638,15 @@ async function connectYoutube(switching = false) {
   document.querySelector("#yt-switch").disabled = true;
   const taskId = switching ? "" : loginNotice.dataset.task;
   const retry = pendingYoutubeRetry(taskId);
-  showLogin("Abrindo o YouTube…", "Pode manter seu Chrome aberto.", true);
+  showLogin("Abrindo uma janela separada…", "Entre nela e, quando terminar, feche só essa janela. Seu Chrome pessoal continua aberto.", true);
   loginNotice.scrollIntoView({block: "center"});
   try {
     const {ticket} = await sessionAction("connect-chrome");
     if (connection !== attempt) return;
     if (!ticket) throw new Error("Reinicie o IMD para ativar a conexão automática.");
     showLogin(switching ? "Escolha a outra conta no YouTube" : "Entre no YouTube",
-      "Feche só a janela que o IMD abriu. " + (retry ? "O download continuará sozinho." : "O IMD vai salvar sua escolha."), true);
+      "Depois de entrar, feche só esta janela do Chrome aberta pelo IMD. A sessão será salva quando ela fechar. " +
+        (retry ? "O download continuará sozinho; seu Chrome pessoal continua aberto." : "Seu Chrome pessoal continua aberto."), true);
     const deadline = Date.now() + 600000;
     while (connection === attempt) {
       await new Promise(resolve => setTimeout(resolve, 1200));
@@ -717,8 +718,8 @@ function renderDownloadTask(task) {
     loginNotice.dataset.task = loginTask;
     updateYoutubeAccount();
     showLogin("Conecte sua conta do YouTube", loginTask && lastYoutubeRequest?.id === loginTask
-      ? "O YouTube pediu uma confirmação. Depois de entrar, o download continuará sozinho."
-      : "O YouTube pediu uma confirmação. Entre na conta e inicie o download novamente.");
+      ? "Clique em Conectar, entre na janela extra que abrir e feche só essa janela. O download continuará sozinho; seu Chrome pessoal fica aberto."
+      : "Clique em Conectar, entre na janela extra que abrir e feche só essa janela para salvar a sessão. Seu Chrome pessoal fica aberto.");
   }
   refreshLoginNotice();
   if (loginChanged && !loginNotice.hidden) loginNotice.scrollIntoView({ block: "center" });

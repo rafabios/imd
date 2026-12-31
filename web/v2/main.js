@@ -739,7 +739,7 @@ function renderTask(t) {
   if (login) {
     status=logs.some(line=>/cookies are no longer valid/i.test(line))
       ? "Sua sessão do YouTube expirou. Entre de novo para continuar."
-      : "Conecte sua conta do YouTube para continuar.";
+      : "Clique em Conectar, entre na janela extra do IMD e feche só essa janela para continuar. Seu Chrome pessoal fica aberto.";
   } else if (t.status==="failed") {
     status=logs.some(line=>/HTTP Error 404|video unavailable/i.test(line))
       ? "A faixa não está disponível neste link. Confira o endereço ou escolha outra versão."
@@ -925,7 +925,7 @@ async function connectYoutube(retry,control,output) {
   control.disabled=true;
   try {
     const {ticket}=await action("connect-chrome");
-    output.textContent="Entre no YouTube e feche só a janela aberta pelo IMD.";
+    output.textContent="Entre nesta janela extra e feche-a quando terminar. O IMD salva a sessão e tenta o download de novo depois que ela fechar; seu Chrome pessoal continua aberto.";
     for(let attempt=0; attempt<500; attempt++) {
       await new Promise(resolve=>setTimeout(resolve,1200));
       if (!(await action("window",ticket)).closed) continue;
