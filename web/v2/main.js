@@ -234,16 +234,46 @@ $("lookup").onsubmit=event=>{
   download(input,kind,input);
 };
 let playingFile = "", playOrder = [], visibleTracks = [], scanNumber = 0;
+const youtubeCoverCache=new Map(),youtubeCoverQueue=[];
+let youtubeCoverActive=0;
+function youtubeCoverId(track){
+ const query=[track.artist||track.author,track.title].filter(Boolean).join(" ").trim().slice(0,300);
+ if(!query)return Promise.resolve("");
+ const key=query.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ if(youtubeCoverCache.has(key))return youtubeCoverCache.get(key);
+ const promise=new Promise(resolve=>{youtubeCoverQueue.push({query,resolve});pumpYoutubeCovers()});
+ youtubeCoverCache.set(key,promise);
+ return promise;
+}
+function pumpYoutubeCovers(){
+ while(youtubeCoverActive<2&&youtubeCoverQueue.length){
+  const item=youtubeCoverQueue.shift();youtubeCoverActive++;
+  api("v2/search",{query:item.query}).then(data=>item.resolve(data.items?.[0]?.id||"")).catch(()=>item.resolve("")).finally(()=>{youtubeCoverActive--;pumpYoutubeCovers()});
+ }
+}
+function loadYoutubeCover(img,track){
+ if(img.dataset.youtubeFallback)return;
+ img.dataset.youtubeFallback="true";
+ youtubeCoverId(track).then(id=>{if(id&&img.isConnected)img.src="https://i.ytimg.com/vi/"+id+"/mqdefault.jpg"});
+}
+const coverObserver="IntersectionObserver" in window?new IntersectionObserver(entries=>{
+ for(const entry of entries)if(entry.isIntersecting){coverObserver.unobserve(entry.target);loadYoutubeCover(entry.target,entry.target._track)}
+},{rootMargin:"180px"}):null;
 function trackImage(track) {
   const art=node("span","track-art","♫");
+  const img=node("img","");
+  img.loading="lazy";
+  img.alt="";
+  img._track=track;
+  img.onerror=()=>{
+    if(img.dataset.youtubeFallback)img.remove();
+    else loadYoutubeCover(img,track);
+  };
+  art.append(img);
   if(track.cover) {
-    const img=node("img","");
-    img.loading="lazy";
-    img.alt="";
-    img.onerror=()=>img.remove();
     img.src="/api/v2/cover?file="+encodeURIComponent(track.file)+"&v="+track.modified;
-    art.append(img);
-  }
+  } else if(coverObserver) coverObserver.observe(img);
+  else loadYoutubeCover(img,track);
   return art;
 }
 function updateNowPlaying() {
@@ -564,7 +594,7 @@ async function loadTracks() {
       const card=button("",()=>play(t),"card");
       card.dataset.file=t.file;
       const cover=node("span","cover");
-      if(t.cover) cover.append(trackImage(t));
+      cover.append(trackImage(t));
       cover.append(node("span","tag",t.format),node("b","","▶"));
       card.append(cover,node("span","t",t.title),node("span","a",t.artist||t.category||"Biblioteca"));
       card.title=t.title;
