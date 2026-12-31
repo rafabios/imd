@@ -1164,3 +1164,20 @@ def test_youtube_session_starts_separate_profile(monkeypatch, tmp_path):
                             "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--new-window",
                             "https://www.youtube.com/"]
     assert (tmp_path / "profile").is_dir()
+
+def test_local_api_rejects_external_origin_and_host():
+    import urllib.request
+    server = app_server.ThreadingHTTPServer(("127.0.0.1", 0), app_server.AppHandler)
+    thread = app_server.threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        for headers in ({"Origin":"https://evil.example"},{"Host":"evil.example"},{"Sec-Fetch-Site":"cross-site"}):
+            request=urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/config",headers=headers)
+            with pytest.raises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(request)
+            assert error.value.code==403
+        request=urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/health")
+        assert urllib.request.urlopen(request).status==200
+    finally:
+        server.shutdown()
+        server.server_close()

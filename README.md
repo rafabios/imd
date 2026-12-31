@@ -11,6 +11,8 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 [Site e manual](https://imd.vemcompy.tec.br/) · [Baixar para Windows](https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest-Setup.exe) · [Baixar para macOS](https://github.com/rafabios/imd/releases/latest) · [Todas as releases](https://github.com/rafabios/imd/releases)
 
+[Conhecer o IMD V2 — Alpha 7](https://imd.vemcompy.tec.br/#v2)
+
 </div>
 
 ![Painel local do IMD](docs/assets/panel-v1.3.png)
@@ -23,6 +25,20 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 - **Compatibilidade** — Os instaladores incluem yt-dlp e scripts EJS compatíveis para processar os formatos do YouTube.
 
 [Histórico de versões](CHANGELOG.md) · [Arquivos da v1.3.1](https://github.com/rafabios/imd/releases/tag/v1.3.1)
+
+## IMD V2 — Alpha 7
+
+A V2 é uma interface experimental em desenvolvimento, separada da versão estável v1.3.1. Ela reúne downloads por link ou busca, player integrado, análise de áudio e biblioteca em um fluxo mais simples.
+
+Na Alpha 7, a V2 inclui:
+
+- busca de faixas no YouTube e player integrado;
+- forma de onda, repetição A–B, BPM e tonalidade, com visualização tradicional ou roda Camelot;
+- análises salvas, análise da biblioteca em lote e fila de downloads processada em segundo plano enquanto o IMD continua aberto;
+- edição de metadados da biblioteca, presets para Vozes, Samples e Músicas, configurações de download e conversão de áudio;
+- sessão do YouTube em um perfil próprio do Chrome, sem substituir o navegador pessoal.
+
+A Alpha 7 ainda não tem instalador publicado. Para abrir a interface usando o código-fonte, siga **Executar pelo código-fonte** e acesse `http://127.0.0.1:8765/v2/` depois que o IMD iniciar. O código está na [branch codex/v2](https://github.com/rafabios/imd/tree/codex/v2); o [plano da V2](PLANO-V2.md) registra recursos e próximos passos.
 
 ## O que é o IMD
 
@@ -222,6 +238,8 @@ docker run --rm -it \
 - Requisições externas de alteração são rejeitadas pela API local.
 - O IMD não envia sua biblioteca ou histórico para um servidor próprio.
 - Downloads dependem dos serviços configurados e das requisições feitas pelo usuário.
+- `config.yaml` pode conter caminhos locais e o endereço da sua planilha; ele é ignorado pelo Git. Para compartilhar configurações, use apenas [`config.sample.yaml`](config.sample.yaml), sem dados pessoais.
+- Se um link de planilha já foi publicado, remova o compartilhamento antigo e crie outro. Reescrever o Git não apaga cópias baixadas, forks ou caches existentes.
 
 ## Licença
 

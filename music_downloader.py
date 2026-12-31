@@ -5,6 +5,8 @@ import re
 import sys
 import shutil
 import tempfile
+import uuid
+from contextlib import ExitStack
 import subprocess
 import json
 import html
@@ -181,6 +183,7 @@ CONVERSION_FFMPEG_THREADS = config_int("conversion.ffmpeg_threads", 1)
 
 AUDIO_EXTS = {".mp3", ".m4a", ".mp4", ".flac", ".wav", ".aiff", ".aif"}
 YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN = False
+LIST_OUTPUT = False
 
 
 def ensure_runtime_dirs() -> None:
@@ -496,10 +499,10 @@ def yt_dlp_opts(folder: str, base: str, use_browser_cookies: bool = True) -> dic
     outtmpl = os.path.join(folder, base + ".%(ext)s")
     postprocessors = []
 
-    if AUDIO_FORMAT == "mp3":
+    if LIST_OUTPUT or AUDIO_FORMAT == "mp3":
         postprocessors.append({
             "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
+            "preferredcodec": AUDIO_FORMAT,
             "preferredquality": QUALITY_AUDIO,
         })
 
@@ -549,21 +552,30 @@ def yt_dlp_opts(folder: str, base: str, use_browser_cookies: bool = True) -> dic
     return opts
 
 def find_downloaded_file(folder: str, base: str, preferred_ext: Optional[str] = None) -> Optional[str]:
-    if not os.path.exists(folder):
+    root = Path(folder)
+    if not root.is_dir():
         return None
     preferred_ext = (preferred_ext or "").lower()
+    wanted = base.casefold()
     candidates = []
-    for f in os.listdir(folder):
-        if f.startswith(base + ".") or f.startswith(base + " ("):
-            candidates.append(f)
-    if not candidates:
-        for f in os.listdir(folder):
-            if f.startswith(base):
-                candidates.append(f)
-    if not candidates:
-        return None
-    candidates.sort(key=lambda x: (0 if preferred_ext and Path(x).suffix.lower() == preferred_ext else 1, len(x), x))
-    return os.path.join(folder, candidates[0])
+    for path in root.iterdir():
+        if not path.is_file() or path.name.startswith(".") or ".part." in path.name.casefold():
+            continue
+        stem = path.stem
+        cleaned = re.sub(r" \(\s*\d+\s*bpm\s*\)\s*$", "", stem, flags=re.I).strip()
+        # Accept only the complete requested filename, with the supported BPM tag.
+        if cleaned.casefold() != wanted:
+            continue
+        if preferred_ext and path.suffix.casefold() != preferred_ext:
+            continue
+        try:
+            if path.stat().st_size <= 0:
+                continue
+        except OSError:
+            continue
+        candidates.append(path)
+    candidates.sort(key=lambda path:(path.suffix.casefold()!=preferred_ext,len(path.name),path.name.casefold()))
+    return str(candidates[0]) if candidates else None
 
 def convert_existing_to_mp3(source_path: str) -> Optional[str]:
     source = Path(source_path)
@@ -1001,6 +1013,12 @@ def choose_youtube_url(ydl: yt_dlp.YoutubeDL, query: str, artist: str, title: st
         return None
     return _youtube_entry_url(entries[0])
 
+def track_folder(genre):
+    if LIST_OUTPUT and not genre:
+        return MUSIC_DIR
+    return os.path.join(MUSIC_DIR, safe_name(genre) if genre else "Sem_Genero")
+
+
 def run_youtube_track(
     artist: str,
     title: str,
@@ -1013,11 +1031,11 @@ def run_youtube_track(
     global YTDLP_BROWSER_COOKIES_DISABLED_FOR_RUN
 
     tid = track_id(artist, title, genero)
-    if use_history and tid in hist:
+    if use_history and not LIST_OUTPUT and tid in hist:
         debug(f"Skip by history: {tid}")
         return "skipped_history", None
 
-    folder = target_folder or os.path.join(MUSIC_DIR, safe_name(genero) if genero else "Sem_Genero")
+    folder = target_folder or track_folder(genero)
     if not dry_run:
         os.makedirs(folder, exist_ok=True)
 
@@ -1027,7 +1045,7 @@ def run_youtube_track(
     if AUDIO_FORMAT == "mp3" and existing and Path(existing).suffix.lower() != ".mp3":
         existing = convert_existing_to_mp3(existing)
 
-    if existing and os.path.exists(existing):
+    if existing and os.path.exists(existing) and os.path.getsize(existing) > 0:
         if not dry_run:
             hist.add(tid)
             hist.add(f"FILE:{os.path.basename(existing)}")
@@ -1069,7 +1087,12 @@ def run_youtube_track(
         if use_browser_cookies and not (youtube_login_required(last_error) and youtube_session_available()):
             break
         try:
-            with yt_dlp.YoutubeDL(youtube_options(folder, base, use_browser_cookies)) as ydl:
+            with ExitStack() as stack:
+                # Source and output can share a title but have different extensions.
+                # Keep yt-dlp from treating a previous download as an intermediate file.
+                work = stack.enter_context(tempfile.TemporaryDirectory(dir=folder)) if LIST_OUTPUT else folder
+                template = "audio" if LIST_OUTPUT else base
+                ydl = stack.enter_context(yt_dlp.YoutubeDL(youtube_options(work, template, use_browser_cookies)))
                 candidates = choose_youtube_candidates(ydl, queries, artist, title, inspect_formats=True)
                 if not candidates:
                     last_error = "no youtube search results"
@@ -1099,8 +1122,18 @@ def run_youtube_track(
                             log_error(f"[YOUTUBE] Candidato falhou: {selected_url} :: {last_error}")
                             continue
 
-                        final_path = find_downloaded_file(folder, base, preferred_ext=preferred_ext)
-                        if AUDIO_FORMAT == "mp3" and (not final_path or Path(final_path).suffix.lower() != ".mp3"):
+                        if LIST_OUTPUT:
+                            output = Path(work) / ("audio" + preferred_ext)
+                            if not output.is_file():
+                                last_error = "Conversão não produziu o formato escolhido."
+                                continue
+                            destination = Path(folder) / (base + preferred_ext)
+                            if not destination.exists():
+                                output.rename(destination)
+                            final_path = str(destination)
+                        else:
+                            final_path = find_downloaded_file(folder, base, preferred_ext=preferred_ext)
+                        if not LIST_OUTPUT and AUDIO_FORMAT == "mp3" and (not final_path or Path(final_path).suffix.lower() != ".mp3"):
                             downloaded_path = find_downloaded_file(folder, base)
                             if downloaded_path:
                                 final_path = convert_existing_to_mp3(downloaded_path)
@@ -1502,7 +1535,7 @@ def run_spotify_playlist(
         log(f"INDEX_ONLY: marcado no historico (sem requests): {norm_url}")
         return stats
 
-    if pid in hist and not reescan_list:
+    if pid in hist and not reescan_list and not LIST_OUTPUT:
         log(f"Link do Spotify ja processado: {norm_url}")
         stats["history"] += 1
         return stats
@@ -1518,7 +1551,7 @@ def run_spotify_playlist(
     use_history = True
 
     if reescan_list:
-        target_folder = os.path.join(MUSIC_DIR, safe_name(genero) if genero else "Sem_Genero")
+        target_folder = track_folder(genero)
         if not os.path.exists(target_folder):
             if dry_run:
                 log(f"DRY-RUN criaria pasta do genero: {target_folder}")
@@ -1606,8 +1639,6 @@ def track_match_keys(artist: str, title: str) -> Set[str]:
         first_artist = normalize_loose(re.split(r",|&| feat\.? | ft\.? ", artist, maxsplit=1, flags=re.I)[0])
         if first_artist and first_artist != artist_key:
             keys.add(f"{first_artist}|{title_key}")
-    if title_key:
-        keys.add(f"TITLE:{title_key}")
     return keys
 def list_existing_track_keys(folder: str) -> Set[str]:
     keys: Set[str] = set()
@@ -1846,36 +1877,66 @@ def ffmpeg_conversion_command(source_path: str, destination_path: str, destinati
     cmd.append(destination_path)
     return cmd
 
+def _valid_audio_output(path: Path) -> bool:
+    try:
+        if not path.is_file() or path.stat().st_size < 128:
+            return False
+        result = subprocess.run(["ffmpeg","-v","error","-nostdin","-i",str(path),
+                                 "-f","null","-"],capture_output=True,text=True,
+                                timeout=60,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def convert_audio_file(source_path: str, destination_format: str, dry_run: bool, delete_source: bool, verbose: bool) -> str:
     destination_path = conversion_destination_path(source_path, destination_format)
-    if os.path.exists(destination_path):
+    destination = Path(destination_path)
+    if _valid_audio_output(destination):
         if verbose:
             log(f"Conversao ignorada, destino ja existe: {destination_path}")
         return "skipped_existing"
-
-    cmd = ffmpeg_conversion_command(source_path, destination_path, destination_format)
+    if destination.exists():
+        try:
+            destination.unlink()
+        except OSError as error:
+            log_error(f"[CONVERSION] destino incompleto sem permissao para remover {destination_path}: {error}")
+            return "failed"
     if dry_run:
         log(f"DRY-RUN converteria: {source_path} -> {destination_path}")
         if delete_source:
             log(f"DRY-RUN apagaria origem apos sucesso: {source_path}")
         return "dry_run"
-
-    result = subprocess.run(cmd, capture_output=not verbose, text=True)
-    if result.returncode != 0:
-        if not verbose:
-            log_error(f"[CONVERSION] ffmpeg failed {source_path}: {result.stderr}")
-        return "failed"
-
-    if delete_source:
+    temporary = destination.with_name(f".{destination.stem}.imd-{uuid.uuid4().hex}.part{destination.suffix}")
+    cmd = ffmpeg_conversion_command(source_path, str(temporary), destination_format)
+    try:
+        result = subprocess.run(cmd, capture_output=not verbose, text=True)
+        if result.returncode != 0 or not _valid_audio_output(temporary):
+            if not verbose and result.stderr:
+                log_error(f"[CONVERSION] ffmpeg failed {source_path}: {result.stderr}")
+            return "failed"
         try:
-            os.remove(source_path)
-        except Exception as e:
-            log_error(f"[CONVERSION] converted but failed to delete source {source_path}: {e}")
-            return "converted_delete_failed"
-
-    if verbose:
-        log(f"Convertido: {source_path} -> {destination_path}")
-    return "converted"
+            os.link(temporary, destination)
+        except FileExistsError:
+            if not _valid_audio_output(destination):
+                return "failed"
+        if delete_source:
+            try:
+                os.remove(source_path)
+            except OSError as error:
+                log_error(f"[CONVERSION] converted but failed to delete source {source_path}: {error}")
+                return "converted_delete_failed"
+        if verbose:
+            log(f"Convertido: {source_path} -> {destination_path}")
+        return "converted"
+    except (OSError, subprocess.SubprocessError) as error:
+        log_error(f"[CONVERSION] ffmpeg failed {source_path}: {error}")
+        return "failed"
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 def run_conversion_mode() -> Dict[str, int]:
     if not CONVERSION_ENABLE:
@@ -2021,7 +2082,7 @@ def download_audio_url(url: str, audio_format: str, destination: str, name: str 
 
 
 def main():
-    ensure_runtime_dirs()
+    global MUSIC_DIR, AUDIO_FORMAT, LIST_OUTPUT
     parser = argparse.ArgumentParser(description="Spotify embed playlist index + yt-dlp downloader")
     parser.add_argument("--tagmusic", dest="tagmusic", action=argparse.BooleanOptionalAction, default=None, help="Ignora downloads e aplica tags basicas em MUSIC_DIR")
     parser.add_argument("--tag-force", dest="tag_force", action=argparse.BooleanOptionalAction, default=None, help="Sobrescreve tags existentes no modo --tagmusic")
@@ -2032,11 +2093,20 @@ def main():
     parser.add_argument("--only-url", default=None, help="Processa apenas uma URL Spotify informada")
     parser.add_argument("--input-file", default=None, help="CSV local para processar no lugar da planilha do config")
     parser.add_argument("--conversion-only", dest="conversion_only", action=argparse.BooleanOptionalAction, default=None, help="Executa apenas a conversao de arquivos de audio")
+    parser.add_argument("--list-format", choices=["wav", "mp3", "flac", "m4a"])
+    parser.add_argument("--list-destination")
     parser.add_argument("--audio-url")
     parser.add_argument("--audio-format", choices=["wav", "mp3", "flac", "m4a"], default="wav")
     parser.add_argument("--audio-destination", default="")
     parser.add_argument("--audio-name", default="")
     args, _ = parser.parse_known_args()
+    # Each download runs in its own worker. Never persist per-list preferences to YAML.
+    LIST_OUTPUT = bool(args.input_file and args.list_format and args.list_destination)
+    if LIST_OUTPUT:
+        MUSIC_DIR = os.path.abspath(os.path.expanduser(args.list_destination))
+        AUDIO_FORMAT = args.list_format
+        log(f"Lista em {AUDIO_FORMAT.upper()} para {MUSIC_DIR}")
+    ensure_runtime_dirs()
     if args.audio_url:
         try:
             download_audio_url(args.audio_url, args.audio_format, args.audio_destination, args.audio_name)
@@ -2053,6 +2123,8 @@ def main():
     row_selection = str(args.row_selection or "").strip()
     only_url = args.only_url if args.only_url is not None else config_str("execution.only_url", "")
     input_file = args.input_file
+    if LIST_OUTPUT:
+        only_row, only_url = None, ""
     conversion_only = CONVERSION_ONLY if args.conversion_only is None else args.conversion_only
 
     if tagmusic:
@@ -2084,7 +2156,7 @@ def main():
     if only_url:
         df = pd.DataFrame([{"Artista": only_url, "Musica": "", "(opcional) Tag/Genero": ""}])
     else:
-        df = pd.read_csv(input_file or GOOGLE_SHEET_CSV)
+        df = pd.read_csv(input_file, dtype=str, keep_default_na=False) if LIST_OUTPUT else pd.read_csv(input_file or GOOGLE_SHEET_CSV)
 
     if not only_url and row_selection:
         selected_rows = parse_row_selection(row_selection, total_rows=len(df))

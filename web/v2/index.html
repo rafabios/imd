@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IMD • Biblioteca</title>
+<link rel="icon" type="image/png" href="/v2/icons/favicon.png">
+<link rel="stylesheet" href="/v2/style.css">
+<script src="/v2/main.js" defer></script>
+</head>
+<body>
+<div class="app">
+
+  <nav class="side" aria-label="Menu">
+    <a class="logo" href="#home" aria-label="Início"><img class="brand-icon" src="/v2/icons/headphones.png" alt=""></a>
+    <button class="nav-btn on" data-go="home"><img src="/v2/icons/search.png" alt="">Início</button>
+    <button class="nav-btn" data-go="download"><img src="/v2/icons/download.png" alt="">Baixar</button>
+    <button class="nav-btn" data-go="library"><img src="/v2/icons/library.png" alt="">Biblioteca</button>
+    <button class="nav-btn" data-go="queue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M4 12h12M4 18h7M18 15v6l4-3z"/></svg>Fila</button>
+    <button class="nav-btn" data-go="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.7a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Ajustes</button>
+  </nav>
+
+  <main class="main">
+
+    <header class="top">
+      <div class="hello"><small><a class="mobile-logo" href="#home" aria-label="Início"><img class="brand-icon" src="/v2/icons/headphones.png" alt=""></a>IMD <span> / </span> V2 ALPHA 7</small><h1 id="heading">O que vamos ouvir?</h1></div>
+      <a class="status" href="/" title="Abrir painel clássico">IMD clássico ↗</a>
+    </header>
+    <section id="home" class="view on">
+      <div id="providers" role="group" aria-label="Origem do áudio" hidden>
+        <button data-provider="youtube"><svg viewBox="0 0 32 24" aria-hidden="true"><rect x="1" y="2" width="30" height="20" rx="6" fill="#ff344a"/><path d="M13 7v10l9-5z" fill="white"/></svg>YouTube</button>
+        <button data-provider="soundcloud"><svg viewBox="0 0 32 24" aria-hidden="true"><path fill="#ff742b" d="M1 14h2v5H1zm4-4h2v10H5zm4-3h2v13H9zm4-2a9 9 0 0 1 13 7 4 4 0 1 1 0 8H13z"/></svg>SoundCloud</button>
+        <button data-provider="spotify"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#41da83"/><path d="M5 8q7-2 14 1.5M6 12q6-2 12 1.3M7 16q5-1.5 10 1" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>Spotify</button>
+        <button data-provider="list"><svg viewBox="0 0 24 24" fill="none" stroke="#ff956c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h15M3 11h9M3 17h6m9-7v11m-4-4 4 4 4-4"/></svg>Baixar lista</button>
+      </div>
+      <section id="lists" hidden>
+        <div class="search">
+          <form id="paste-form">
+            <label for="paste-text">Cole sua lista, uma música por linha</label>
+            <textarea id="paste-text" rows="4" required placeholder="Astrix - Deep Jungle Walk&#10;Never Gonna Give You Up&#10;Infected Mushroom - Becoming Insane"></textarea>
+            <div class="paste-actions"><span>O artista é opcional.</span><button class="go">Revisar lista</button></div>
+          </form>
+          <div class="divider">ou</div>
+          <form id="sheet-form">
+            <label for="sheet-link">Cole o link de uma planilha do Google Sheets</label>
+            <div class="bar">
+              <input id="sheet-link" type="url" placeholder="https://docs.google.com/spreadsheets/…" required>
+              <button class="go">Ver lista</button>
+            </div>
+          </form>
+          <div class="divider">ou</div>
+          <input hidden id="list-file" type="file" accept=".txt,.csv,.xlsx">
+          <button type="button" id="drop-list">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+            <strong>Arraste sua lista aqui</strong>
+            <span>ou <u>escolha um arquivo</u> no computador</span>
+            <small>TXT · CSV · XLSX</small>
+          </button>
+          <div class="list-help">
+            <details><summary>Como montar minha lista?</summary>
+              <p>Ao colar ou importar um TXT, coloque uma música por linha. Use o título, <b>Artista - Música</b> ou um link do Spotify.</p>
+              <p>No CSV, Excel ou Google Sheets, use <b>Música</b> na primeira linha como cabeçalho. As colunas Artista, Gênero e Spotify são opcionais. No Excel, use a primeira aba.</p>
+              <p>Se a planilha pedir login, exporte como CSV ou XLSX. O IMD busca o áudio no YouTube.</p>
+            </details>
+            <a href="/v2/modelo.csv" download>Baixar modelo CSV</a>
+          </div>
+          <div role="status" id="list-msg"></div>
+        </div>
+        <div class="list-output">
+          <label>Formato<select id="list-format"><option>MP3</option><option>WAV</option><option>FLAC</option><option>M4A</option></select></label>
+          <label>Salvar na pasta<input id="list-dest" type="text" autocomplete="off"></label>
+          <small>As faixas com gênero vão para subpastas dentro da pasta escolhida.</small>
+        </div>
+        <section id="list-review" hidden>
+          <div class="sec-head"><h2 id="list-name"></h2><button class="link" id="remove-list">Remover lista</button></div>
+          <div class="list-actions">
+            <label><input type="checkbox" id="check-all"> Selecionar todas</label>
+            <button class="go" id="start-list">Baixar selecionadas</button>
+          </div>
+          <div id="list-rows"></div>
+        </section>
+      </section>
+      <form class="search" id="lookup">
+        <label for="q">Busque uma música no YouTube ou cole um link</label>
+        <div class="bar">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="q" required autocomplete="off" maxlength="2048" placeholder="Nome, artista ou link">
+          <button class="go" id="submit">Buscar</button>
+        </div>
+        <div class="chips">
+          <span id="source">YouTube</span>
+          <select id="format" aria-label="Formato"><option>MP3</option><option>WAV</option><option>FLAC</option><option>M4A</option></select>
+          <input id="genre" aria-label="Gênero ou categoria" placeholder="Gênero / categoria" maxlength="100">
+          <button class="chip" type="button" id="folder" aria-expanded="false">Pasta e nome</button>
+        </div>
+        <div id="options" hidden>
+          <label>Salvar na pasta<input id="dest" placeholder="Pasta da biblioteca"></label>
+          <label>Nome opcional<input id="filename" placeholder="Usar título original" maxlength="120"></label>
+        </div>
+        <div id="msg" role="status"></div>
+      </form>
+      <section id="results" hidden>
+        <div class="sec-head"><h2 id="result-title">Resultados</h2><button id="clear" class="link">Limpar</button></div>
+        <div id="matches" class="list"></div>
+      </section>
+      <div class="sec-head" id="recent-head"><h2>Adicionadas recentemente</h2><a href="#library">Ver tudo →</a></div>
+      <div class="grid" id="recent"></div>
+    </section>
+    <section class="view" id="library">
+      <div class="sec-head"><h2 id="count">Faixas</h2><button id="refresh" class="link">Atualizar ↻</button></div>
+      <div id="library-batch"></div>
+      <section class="batch" id="batch" hidden aria-label="Análise da biblioteca">
+        <img src="/v2/icons/quality.png" width="46" height="46" alt="">
+        <div>
+          <strong id="batch-status" role="status"></strong>
+          <div id="batch-detail"></div>
+        </div>
+        <button class="go" id="batch-action">Analisar todas</button>
+        <progress id="batch-progress" aria-label="Faixas processadas" hidden></progress>
+        <details id="batch-errors" hidden><summary>Ver falhas</summary><ul></ul></details>
+      </section>
+      <div class="collections">
+        <button class="chip" id="favorites" aria-pressed="false">♥ Favoritas</button>
+        <select id="playlist" aria-label="Playlist"><option value="">Todas as playlists</option></select>
+        <button class="chip" id="duplicates" aria-pressed="false">Duplicatas</button>
+        <button class="chip" id="filters-toggle" aria-expanded="false" aria-controls="filters">Filtros</button>
+        <button class="chip" id="select-mode" aria-pressed="false">Selecionar</button>
+      </div>
+      <div class="collections" id="playlist-actions" hidden>
+        <button id="play-list" class="chip">▶ Tocar seleção</button>
+        <button id="rename-list" class="link">Renomear</button>
+        <button id="delete-list" class="link">Excluir playlist</button>
+      </div>
+      <div id="filters" hidden>
+        <label>BPM mínimo<input id="bpm-min" type="number" min="0" placeholder="De"></label>
+        <label>BPM máximo<input id="bpm-max" type="number" min="0" placeholder="Até"></label>
+        <label>Tonalidade<select id="filter-key"></select></label>
+        <label>Estilo<select id="filter-genre"></select></label>
+        <label>Qualidade<select id="filter-rating"><option value="">Todas</option><option value="good">Boa</option><option value="medium">Regular</option><option value="bad">Revisar</option><option value="pending">Sem análise</option></select></label>
+        <button class="link" id="clear-filters">Limpar filtros</button>
+      </div>
+      <div class="library-tools">
+        <input class="search-lib" id="filter" placeholder="Faixa, autor, estilo, tipo ou BPM" aria-label="Filtrar biblioteca">
+        <select id="filter-format" aria-label="Filtrar por formato"><option value="">Todos os formatos</option></select>
+        <select id="order" aria-label="Ordenar biblioteca"><option value="added">Mais recentes</option><option value="title">Título A–Z</option><option value="artist">Artista A–Z</option><option value="duration">Maior duração</option><option value="bpm">BPM crescente</option></select>
+      </div>
+      <div id="selection" hidden>
+        <label><input type="checkbox" id="select-all"> <span id="selected-count"></span></label>
+        <button id="add-playlist" class="chip">+ Playlist</button>
+        <button id="remove-playlist" class="chip" hidden>Retirar da playlist</button>
+        <button id="bulk-edit" class="chip">Editar dados</button>
+        <button id="organize" class="chip">Organizar por estilo</button>
+      </div>
+      <div id="collection-message" role="status"></div>
+      <div id="library-status" class="none" role="status"></div>
+      <div class="list" id="tracks"></div>
+    </section>
+    <section class="view" id="queue">
+      <div class="queue-controls">
+        <div><strong id="queue-state">Downloads</strong><p id="queue-hint">Uma música por vez, mesmo com a aba fechada.</p></div>
+        <button id="queue-pause" class="chip" disabled>Pausar fila</button>
+      </div>
+      <div id="queue-message" role="status"></div>
+      <section id="waiting" hidden>
+        <div class="sec-head"><h2 id="waiting-count">Aguardando</h2><a href="#download">+ Adicionar</a></div>
+        <div id="waiting-list" class="list"></div>
+      </section>
+      <div id="queue-batch"></div>
+      <div class="sec-head"><h2>Histórico</h2><button class="link" id="reload">Atualizar ↻</button></div>
+      <div id="history-filter" role="group" aria-label="Filtrar histórico">
+        <button class="chip" data-kind="" aria-pressed="true">Tudo</button>
+        <button class="chip" data-kind="library_v2" aria-pressed="false">Análises</button>
+        <button class="chip" data-kind="download" aria-pressed="false">Downloads</button>
+      </div>
+      <div id="history" class="list"></div>
+    </section>
+    <section class="view" id="settings">
+      <div class="setting">
+        <div class="box" id="notification-box" hidden>
+          <h2>Notificações</h2>
+          <label><input id="notify-download" type="checkbox"> Avisar no Windows ao concluir um download</label>
+          <p id="notify-status" role="status">Funciona com a aba fechada enquanto o IMD estiver aberto.</p>
+        </div>
+        <div class="box">
+          <h2>Downloads</h2>
+          <label>Pasta padrão<input id="settings-music-dir" autocomplete="off"></label>
+          <label>Formato padrão<select id="settings-format"><option>MP3</option><option>WAV</option><option>FLAC</option><option>M4A</option></select></label>
+          <button class="go" id="save-settings">Salvar preferências</button>
+          <button class="chip" id="reset">Restaurar padrões</button>
+          <div id="settings-message" role="status"></div>
+        </div>
+        <div class="box">
+          <h2>Presets para produção</h2>
+          <p>Aplicam formato e categoria no formulário de download.</p>
+          <div class="preset-grid">
+            <button class="chip preset" data-preset="voice"><b>Vozes</b><span>WAV · Voz</span></button>
+            <button class="chip preset" data-preset="sample"><b>Samples</b><span>WAV · Sample</span></button>
+            <button class="chip preset" data-preset="music"><b>Músicas</b><span>MP3 · Música</span></button>
+          </div>
+        </div>
+        <div class="box">
+          <h2>Sessão do YouTube</h2>
+          <p id="youtube-session-status">Os downloads tentam primeiro sem login. Se o YouTube pedir, conecte a sessão do IMD.</p>
+          <button class="go" id="settings-connect-youtube">Conectar ao YouTube</button>
+          <button class="chip" id="settings-disconnect-youtube">Desconectar sessão</button>
+        </div>
+        <div class="box">
+          <h2>Converter áudio</h2>
+          <p>Converte os arquivos da pasta escolhida. O arquivo original é mantido até o novo áudio passar na verificação.</p>
+          <label>Pasta<input id="conversion-folder" autocomplete="off"></label>
+          <div class="conversion-formats">
+            <label>De<select id="conversion-source"></select></label>
+            <label>Para<select id="conversion-target"></select></label>
+          </div>
+          <label><input type="checkbox" id="conversion-delete"> Excluir originais depois de converter</label>
+          <button class="go" id="conversion-start">Iniciar conversão</button>
+          <div id="conversion-status" role="status"></div>
+          <progress id="conversion-progress" hidden></progress>
+        </div>
+        <div class="box"><div class="k">Pasta da biblioteca</div><div id="root" class="v"></div><a href="/#config">Configurar no IMD clássico ↗</a></div>
+        <div class="box">
+          <h2 id="brand-title">Ícone do IMD</h2>
+          <div class="brands" role="radiogroup" aria-labelledby="brand-title">
+            <label><input type="radio" name="brand" value="headphones" checked><img src="/v2/icons/headphones.png" alt="">Fones</label>
+            <label><input type="radio" name="brand" value="bolt"><img src="/v2/icons/bolt.png" alt="">Raio</label>
+            <label><input type="radio" name="brand" value="neon"><img src="/v2/icons/neon.png" alt="">Neon</label>
+            <label><input type="radio" name="brand" value="metal"><img src="/v2/icons/metal.png" alt="">Metal</label>
+          </div>
+        </div>
+        <div class="box"><div class="k">Compatibilidade</div><p>A v1 continua disponível durante a validação da v2.</p><a href="/">Abrir painel clássico ↗</a></div>
+        <div class="box"><h2>Atualizações do app</h2><p>Confira as versões publicadas e baixe o instalador no GitHub.</p><a href="https://github.com/rafabios/imd/releases" target="_blank" rel="noopener">Ver versões e downloads ↗</a><p>O yt-dlp é atualizado automaticamente pelo IMD.</p></div>
+      </div>
+    </section>
+    <section id="transfer" hidden aria-live="polite">
+      <strong id="task-title"></strong><p id="task-status"></p>
+      <progress id="download-progress" max="100" hidden aria-label="Download atual"></progress>
+      <a id="queue-link" href="#queue" hidden></a>
+      <button id="cancel" class="chip">Cancelar download</button>
+      <button id="connect" class="go" hidden>Conectar ao YouTube</button>
+      <details><summary>Detalhes técnicos</summary><pre id="logs"></pre></details>
+    </section>
+  </main>
+  <aside class="rail">
+    <section id="preview" hidden>
+      <div class="sec-head"><h3>Prévia do YouTube</h3><button class="link" id="close-preview">Fechar</button></div>
+      <div id="embed"></div><h4 id="video-title"></h4>
+      <button class="go" id="save-video">Baixar este áudio</button>
+      <a id="external" target="_blank" rel="noopener">Abrir no YouTube ↗</a>
+    </section>
+    <section id="analysis" hidden>
+      <div class="sec-head"><h3>Análise da faixa</h3><button id="analysis-key-mode" class="chip" aria-label="Alternar exibição da tonalidade">Camelot</button></div>
+      <div id="metrics"></div>
+    </section>
+    <section><div class="sec-head"><h3>Atividade</h3><a href="#queue">Ver fila →</a></div><a href="#queue" id="mini-batch" hidden></a><div id="mini-task" class="none">Sem downloads ativos</div></section>
+    <section><h3>Minha biblioteca</h3><div class="stat">Faixas <b id="total">—</b></div><div class="stat">Formatos <b id="formats">—</b></div></section>
+    <section class="box"><div class="k">Salvando em</div><div class="v" id="path"></div><div class="k">Formato de saída</div><div id="output"></div></section>
+  </aside>
+</div>
+<footer id="player" class="player">
+  <div id="wave-panel" hidden>
+    <div id="music-facts"></div><button id="wheel-open" class="key-wheel-open" hidden aria-haspopup="dialog" aria-label="Abrir roda Camelot"></button>
+    <canvas id="wave" tabindex="0" role="slider" aria-label="Posição na faixa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+    <span id="wave-time"></span>
+    <div id="wave-tools" hidden>
+      <button class="chip" id="mark-a">Marcar A</button><button class="chip" id="mark-b">Marcar B</button>
+      <span id="loop-range">Marque início e fim</span>
+      <button class="chip" id="loop-toggle" aria-pressed="false" disabled>Repetir A–B</button>
+      <button class="chip" id="zoom-out" aria-label="Diminuir zoom" disabled>−</button>
+      <button class="chip" id="zoom-in" aria-label="Aumentar zoom">+</button>
+      <button class="go" id="export-clip" disabled>Exportar trecho WAV</button>
+      <label class="speed-label">Velocidade
+        <select id="playback-speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
+      </label>
+      <span id="clip-status" role="status"></span>
+      <button id="show-clip" class="chip" hidden>Mostrar no Explorer</button>
+    </div>
+  </div>
+  <div id="playing-art"></div>
+  <div class="info"><div class="t" id="playing"></div><div class="s" id="playing-info"></div></div>
+  <div class="skip">
+    <button id="previous" aria-label="Faixa anterior" title="Faixa anterior"><svg viewBox="0 0 20 20"><path d="M3 3h2v14H3zm14 0L6 10l11 7z"/></svg></button>
+    <button id="next" aria-label="Próxima faixa" title="Próxima faixa"><svg viewBox="0 0 20 20"><path d="M15 3h2v14h-2zM3 3l11 7-11 7z"/></svg></button>
+  </div>
+  <audio id="audio" controls preload="metadata"></audio>
+  <button id="inspect" class="chip" title="Ver qualidade do áudio" aria-label="Ver qualidade do áudio" aria-haspopup="dialog">
+    <img src="/v2/icons/quality.png" width="32" height="32" alt="">
+    <span>Qualidade</span>
+  </button>
+  <button id="stop" class="link" aria-label="Fechar player">✕</button>
+</footer>
+<dialog id="collection-dialog" aria-labelledby="collection-title">
+  <form id="collection-form">
+    <div class="sec-head"><h2 id="collection-title"></h2><button type="button" class="link" id="collection-close" aria-label="Fechar">✕</button></div>
+    <p class="none" id="collection-note"></p>
+    <div id="collection-content" class="edit-grid"></div>
+    <div id="collection-error" role="alert"></div>
+    <div class="edit-actions"><button type="button" class="link" id="collection-cancel">Cancelar</button><button class="go" id="collection-submit">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="editor" aria-labelledby="edit-heading">
+  <form id="edit-form">
+    <div class="sec-head"><h2 id="edit-heading">Editar faixa</h2><button type="button" class="link" id="edit-close" aria-label="Fechar">✕</button></div>
+    <p class="none" id="edit-path"></p>
+    <div class="edit-shortcuts"><button type="button" class="chip" id="reveal">Abrir pasta</button><button type="button" class="chip" id="edit-playlist">+ Playlist</button></div>
+    <div class="edit-grid">
+      <label>Título<input name="title" required maxlength="240"></label>
+      <label>Artista<input name="artist" maxlength="240"></label>
+      <label>Autor / compositor<input name="author" maxlength="240"></label>
+      <label>Álbum<input name="album" maxlength="240"></label>
+      <label>Estilo<input name="genre" list="genres" placeholder="Ex. Psytrance" maxlength="240"></label>
+      <label>Tipo<input name="kind" list="kinds" placeholder="Ex. Sample" maxlength="240"></label>
+    </div>
+    <datalist id="genres"></datalist>
+    <datalist id="kinds"></datalist>
+    <p class="none">As alterações ficam na biblioteca do IMD. O arquivo original permanece intacto.</p>
+    <div id="edit-error" role="alert"></div>
+    <div class="edit-actions"><button type="button" class="link" id="restore-tags">Restaurar dados do arquivo</button><button class="go">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="quality" aria-labelledby="quality-title">
+  <div class="sec-head"><h2 id="quality-title">Qualidade do áudio</h2><button class="link" id="close-quality" aria-label="Fechar análise">✕</button></div>
+  <div id="quality-body"></div>
+  <section class="key-settings"><label>Exibir tonalidade como
+    <select id="key-mode"><option value="normal">Nota musical</option><option value="camelot">Código Camelot</option></select>
+  </label></section>
+  <button class="chip" id="open-wheel">Ver roda Camelot</button>
+  <p class="none">BPM e tonalidade são estimativas. Quando não há um padrão claro, o IMD indica que o valor ficou indefinido.</p>
+</dialog>
+<dialog id="key-wheel" aria-labelledby="wheel-title">
+ <div class="sec-head"><h2 id="wheel-title">Roda Camelot</h2><button class="link" id="wheel-close" aria-label="Fechar roda">✕</button></div>
+ <p id="wheel-current"></p>
+ <svg id="camelot-wheel" viewBox="0 0 400 400" role="img" aria-label="Roda Camelot, tonalidades menores na faixa externa e maiores na faixa interna"></svg>
+ <p class="none">Anel externo: menor (A). Anel interno: maior (B). A estrela marca a faixa atual.</p>
+</dialog>
+</body>
+</html>

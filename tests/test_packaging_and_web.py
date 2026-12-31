@@ -124,7 +124,11 @@ def test_docker_entrypoint_exists():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
     assert "main.py" not in dockerfile
-    assert 'CMD ["python", "/app/music_downloader.py"]' in dockerfile
+    assert 'CMD ["python", "imd_launcher.py", "--no-browser", "--host", "0.0.0.0", "--port", "8765"]' in dockerfile
+    for module in ("app_server.py", "imd_paths.py", "imd_library.py", "imd_music.py", "imd_v2.py", "row_selection.py"):
+        assert module in dockerfile
+    assert "COPY web ./web" in dockerfile
+    assert "config.yaml" in (ROOT / ".dockerignore").read_text(encoding="utf-8")
 
 
 def test_pages_documents_smart_app_control_troubleshooting():
