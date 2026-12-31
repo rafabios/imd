@@ -42,10 +42,13 @@ jobs:
         run: |
           import os, re
           tag = os.environ["RELEASE_TAG"]
-          if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
-              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH")
+          match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?", tag)
+          if not match:
+              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-alpha.N")
+          product_version = ".".join(match.group(i) for i in (1, 2, 3))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
-              output.write(f"PRODUCT_VERSION={tag[1:]}\n")
+              output.write(f"PRODUCT_VERSION={product_version}\n")
+              output.write(f"RELEASE_VERSION={tag[1:]}\n")
 
       - name: Install Python dependencies
         shell: pwsh
@@ -168,7 +171,7 @@ jobs:
             throw "WiX Toolset nao encontrado."
           }
           New-Item -ItemType Directory -Force build\wix | Out-Null
-          $msiPath = "dist\IMD-Insane-Music-Downloader-$env:PRODUCT_VERSION.msi"
+          $msiPath = "dist\IMD-Insane-Music-Downloader-$env:RELEASE_VERSION.msi"
           & "$wixBin\heat.exe" dir "dist\IMD" -cg AppFiles -dr INSTALLFOLDER -sreg -srd -gg -var var.SourceDir -out "packaging\harvest.wxs"
           & "$wixBin\candle.exe" -dSourceDir="$(Resolve-Path dist\IMD)" -dProductVersion="$env:PRODUCT_VERSION" -out "build\wix\\" "packaging\Product.wxs" "packaging\harvest.wxs"
           & "$wixBin\light.exe" `
@@ -207,7 +210,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Compilacao do Setup EXE falhou no Inno Setup. Veja o log acima."
           }
-          $setupPath = "dist\IMD-Insane-Music-Downloader-$env:PRODUCT_VERSION-Setup.exe"
+          $setupPath = "dist\IMD-Insane-Music-Downloader-$env:RELEASE_VERSION-Setup.exe"
           if (!(Test-Path $setupPath)) {
             throw "Setup EXE nao foi gerado: $setupPath"
           }

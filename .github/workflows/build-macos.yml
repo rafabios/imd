@@ -57,10 +57,13 @@ jobs:
         run: |
           import os, re
           tag = os.environ["RELEASE_TAG"]
-          if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
-              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH")
+          match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?", tag)
+          if not match:
+              raise SystemExit("Release tag must use vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-alpha.N")
+          product_version = ".".join(match.group(i) for i in (1, 2, 3))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
-              output.write(f"PRODUCT_VERSION={tag[1:]}\n")
+              output.write(f"PRODUCT_VERSION={product_version}\n")
+              output.write(f"RELEASE_VERSION={tag[1:]}\n")
 
       - name: Install Python dependencies
         run: |
@@ -69,6 +72,9 @@ jobs:
           python -m pip install pyinstaller
           python -m pip check
           python -c 'import llvmlite, numba; assert llvmlite.__version__ == "0.43.0"; assert numba.__version__ == "0.60.0"; print("numba/llvmlite wheels OK")'
+
+      - name: Create CI config
+        run: cp config.sample.yaml config.yaml
 
       - name: Install and locate FFmpeg
         shell: bash
@@ -107,14 +113,44 @@ jobs:
           test -x "$ffmpeg_dir/ffmpeg"
           test -x "$ffmpeg_dir/ffprobe"
           echo "FFMPEG_DIR=$ffmpeg_dir" >> "$GITHUB_ENV"
+          echo "IMD_FFMPEG_DIR=$ffmpeg_dir" >> "$GITHUB_ENV"
           "$ffmpeg_dir/ffmpeg" -version
           "$ffmpeg_dir/ffprobe" -version
 
-      - name: Run tests
+      - name: Run Python tests
+        run: python -m pytest -q --junitxml="$RUNNER_TEMP/pytest-results.xml"
+
+      - name: Report Python test failures
+        if: failure()
+        shell: python {0}
+        env:
+          PYTEST_RESULTS: ${{ runner.temp }}/pytest-results.xml
         run: |
-          python -m pytest -q
-          node --test tests/web_config_sync.test.js
-          python -m py_compile app_server.py music_downloader.py imd_launcher.py imd_paths.py google_sheets.py audio_analysis.py
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+          report = Path(os.environ["PYTEST_RESULTS"])
+          if report.is_file():
+              root = ElementTree.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  result = case.find("failure")
+                  if result is None:
+                      result = case.find("error")
+                  if result is None:
+                      continue
+                  detail = result.get("message") or (result.text or "").splitlines()[0:1]
+                  if isinstance(detail, list):
+                      detail = detail[0] if detail else "falhou"
+                  message = f"{case.get('classname', '')}.{case.get('name', '')}: {detail}"
+                  for old, new in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A"), (",", "%2C")):
+                      message = message.replace(old, new)
+                  print(f"::error title=Pytest failed::{message}")
+
+      - name: Run web configuration tests
+        run: node --test tests/web_config_sync.test.js
+
+      - name: Compile Python modules
+        run: python -m py_compile app_server.py music_downloader.py imd_launcher.py imd_paths.py google_sheets.py audio_analysis.py
 
       - name: Set up Deno for YouTube
         uses: denoland/setup-deno@v2
@@ -177,7 +213,7 @@ jobs:
         shell: bash
         run: |
           stage_dir="$RUNNER_TEMP/imd-dmg-${{ matrix.asset_arch }}"
-          versioned_dmg="release/IMD-Insane-Music-Downloader-$PRODUCT_VERSION-macOS-${{ matrix.asset_arch }}.dmg"
+          versioned_dmg="release/IMD-Insane-Music-Downloader-$RELEASE_VERSION-macOS-${{ matrix.asset_arch }}.dmg"
           latest_dmg="release/IMD-Insane-Music-Downloader-latest-macOS-${{ matrix.asset_arch }}.dmg"
           rm -rf "$stage_dir"
           mkdir -p "$stage_dir" release

@@ -15,7 +15,7 @@
       InstallPrivileges="limited"
       Description="IMD Insane Music Downloader" />
 
-    <MajorUpgrade DowngradeErrorMessage="Uma versao mais nova do IMD ja esta instalada." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Uma versao mais nova do IMD ja esta instalada." />
     <MediaTemplate EmbedCab="yes" />
 
     <Feature Id="MainFeature" Title="IMD Insane Music Downloader" Level="1">

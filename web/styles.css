@@ -1456,6 +1456,30 @@ main.content > section { max-width: 1280px; margin-inline: auto; }
 .topbar, .youtube-login { max-width: 1280px; margin-inline: auto; }
 .topbar, .top-status { flex-wrap: wrap; gap: 12px; }
 .top-status { display: flex; align-items: center; }
+.v2-link { display:inline-flex; gap:7px; align-items:center; padding:9px 14px; border-radius:24px; background:#191820; color:#fff; font-weight:700; font-size:14px; text-decoration:none; }
+.v2-link svg { color:#ff7957; }
+.v2-link:hover { background:#38323b; }
+.v2-banner {
+  display:flex; justify-content:space-between; align-items:center; gap:24px;
+  margin:0 0 20px; padding:24px 28px; border:1px solid rgba(255,255,255,.18); border-radius:20px;
+  background:radial-gradient(circle at 82% 0%,rgba(255,178,46,.24),transparent 260px),linear-gradient(115deg,#142738,#202334 68%,#322440);
+  color:#f7f9fb; box-shadow:0 14px 34px rgba(22,36,51,.15);
+}
+.v2-banner-copy { min-width:0; }
+.v2-banner .eyebrow { margin-bottom:8px; color:#ffd17c; }
+.v2-banner h2 { margin:0 0 7px; font-size:clamp(19px,2.2vw,25px); line-height:1.2; }
+.v2-banner p:last-child { margin:0; color:#c6d0da; font-size:14px; line-height:1.5; }
+.v2-banner-button {
+  display:inline-flex; flex:none; align-items:center; justify-content:center; gap:10px; min-height:48px; padding:0 20px;
+  border:1px solid rgba(255,255,255,.22); border-radius:13px; background:linear-gradient(135deg,#ffc04b,#f27b55);
+  color:#1d2631; font-weight:800; text-decoration:none; box-shadow:0 8px 20px rgba(242,123,85,.2);
+}
+.v2-banner-button:hover { filter:brightness(1.07); transform:translateY(-1px); }
+.v2-banner-button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+@media (max-width:640px) {
+  .v2-banner { align-items:flex-start; flex-direction:column; gap:17px; padding:21px; }
+  .v2-banner-button { width:100%; }
+}
 #yt-account { position: relative; font-size: 14px; }
 #yt-account summary {
   cursor: pointer; padding: 9px 14px; background: white; border: 1px solid var(--line);

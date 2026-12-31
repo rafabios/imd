@@ -1,0 +1,16 @@
+
+.git
+.github
+.venv
+__pycache__
+.pytest_cache
+.pytest-tmp
+downloads
+tasks
+imports
+config.yaml
+config_backups
+poc-temp
+tests
+*.log
+

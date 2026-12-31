@@ -849,10 +849,11 @@ def test_run_conversion_mode_parallel(app, monkeypatch, tmp_path):
     assert sorted(calls) == [source.name for source in sources]
 
 
-def test_track_match_keys_include_title_and_first_artist(app):
+def test_track_match_keys_require_title_and_artist(app):
     keys = app.track_match_keys("Freakaholics, Vegas (Brazil), Dang3r", "Surto Remix")
-    assert "TITLE:surto remix" in keys
+    assert "TITLE:surto remix" not in keys
     assert "freakaholics|surto remix" in keys
+    assert keys.isdisjoint(app.track_match_keys("Other Artist", "Surto Remix"))
 
 
 def test_validate_config_accepts_current_config(app):
@@ -1127,3 +1128,14 @@ def test_search_uses_session_only_on_login(app, monkeypatch, tmp_path):
     assert mock.call_count == 2
     assert "cookiesfrombrowser" not in mock.call_args_list[0].args[0]
     assert mock.call_args.args[0]["cookiesfrombrowser"] == ("edge",)
+
+def test_existing_track_detection_requires_exact_complete_name(app, tmp_path):
+    (tmp_path / "Daft Punk - One More Time.mp3").write_bytes(b"audio")
+    assert app.find_downloaded_file(str(tmp_path),"Daft Punk - One",".mp3") is None
+    assert app.track_match_keys("Daft Punk","One").isdisjoint(app.track_match_keys("Daft Punk","One More Time"))
+
+
+def test_find_downloaded_file_ignores_partial_and_empty_outputs(app, tmp_path):
+    (tmp_path / "Artist - Track.mp3").write_bytes(b"")
+    (tmp_path / ".Artist - Track.imd-abc.part.mp3").write_bytes(b"partial")
+    assert app.find_downloaded_file(str(tmp_path),"Artist - Track",".mp3") is None

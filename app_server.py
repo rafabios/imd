@@ -63,6 +63,7 @@ ANALYSIS_UPLOAD_DIR = ANALYSIS_DIR / "uploads"
 TASK_LOCK = threading.RLock()
 TASKS: Dict[str, "BackgroundTask"] = {}
 IMPORTS: Dict[str, Dict[str, Any]] = {}
+QUEUE_SETTINGS = {"paused": False, "notifications": False, "order": []}
 ACTIVE_TASK_STATUSES = {"pending", "running", "canceling"}
 MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
 MAX_UPLOAD_BODY_BYTES = 25 * 1024 * 1024
@@ -105,7 +106,7 @@ class BackgroundTask:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "logs": list(self.logs),
-            "progress": self.progress,
+            "progress": self.progress.copy(),
         }
 
     @classmethod
@@ -235,15 +236,91 @@ def persist_task(task: BackgroundTask) -> None:
     tmp_path.replace(destination)
 
 
+def save_queue_settings():
+    TASK_DIR.mkdir(exist_ok=True)
+    path = TASK_DIR / "downloads.state"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(QUEUE_SETTINGS), encoding="utf-8")
+    tmp.replace(path)
+
+
+def waiting_downloads():
+    order = {key: i for i, key in enumerate(QUEUE_SETTINGS["order"])}
+    return sorted((t for t in TASKS.values() if t.kind == "download" and t.status == "queued"),
+                  key=lambda t: (order.get(t.id, len(order)), t.started_at or ""))
+
+
+def change_queue(payload):
+    with TASK_LOCK:
+        if "order" in payload:
+            order = payload["order"]
+            ids = [t.id for t in waiting_downloads()]
+            if not isinstance(order, list) or not all(isinstance(x, str) for x in order) or sorted(order) != sorted(ids):
+                raise ValueError("A fila mudou. Confira a nova ordem.")
+        for key in ("paused", "notifications"):
+            if key in payload and not isinstance(payload[key], bool):
+                raise ValueError("Opção inválida.")
+        previous = QUEUE_SETTINGS.copy()
+        QUEUE_SETTINGS.update({key: payload[key] for key in previous if key in payload})
+        try:
+            save_queue_settings()
+        except OSError:
+            QUEUE_SETTINGS.update(previous)
+            raise
+        advance_download_queue()
+        return {"ok": True}
+
+
+def restore_download(task):
+    # Rebuild from structured data, never execute the command stored in a log.
+    if task.kind != "download" or task.status not in ("queued", "pending", "running"):
+        return False
+    audio = task.progress.get("audio")
+    try:
+        if audio:
+            if not str(audio["audio_url"]).startswith(("https://www.youtube.com/watch?v=", "https://soundcloud.com/")):
+                return False
+            command = start_audio_download_task(audio, prepare_only=True)
+        else:
+            spec = task.progress.get("list_spec") or {}
+            import_id = str(uuid.UUID(spec["id"]))
+            if not (IMPORT_DIR / f"{import_id}.csv").is_file():
+                return False
+            command = start_import_download_task(import_id, spec["options"], prepare_only=True)
+        if not isinstance(command, list):
+            return False
+    except (ValueError, TypeError, KeyError, OSError, RuntimeError):
+        return False
+    task.command = command
+    task.status = "queued"
+    task.logs.clear()
+    task.progress = {key: task.progress[key] for key in ("audio", "title", "format", "list_spec") if key in task.progress}
+    return True
+
+
 def load_persisted_tasks() -> None:
     if not TASK_DIR.exists():
         return
     recovered: List[BackgroundTask] = []
+    resumed = []
     with TASK_LOCK:
+        try:
+            settings = json.loads((TASK_DIR / "downloads.state").read_text(encoding="utf-8"))
+            saved_order = settings.get("order")
+            if isinstance(saved_order, list) and all(isinstance(x, str) for x in saved_order):
+                QUEUE_SETTINGS.update(order=saved_order, paused=settings.get("paused") is True,
+                                      notifications=settings.get("notifications") is True)
+        except (OSError, ValueError, AttributeError):
+            pass
         for path in TASK_DIR.glob("*.json"):
             try:
                 task = BackgroundTask.from_snapshot(json.loads(path.read_text(encoding="utf-8")))
-                if task.status in ACTIVE_TASK_STATUSES:
+                old_status = task.status
+                if restore_download(task):
+                    if old_status != "queued":
+                        resumed.append(task.id)
+                    recovered.append(task)
+                elif task.status in ACTIVE_TASK_STATUSES or task.status == "queued":
                     task.status = "interrupted"
                     task.finished_at = task.finished_at or now_iso()
                     task.logs.append("Tarefa interrompida porque o aplicativo foi encerrado.")
@@ -251,6 +328,10 @@ def load_persisted_tasks() -> None:
                 TASKS.setdefault(task.id, task)
             except Exception:
                 continue
+        if waiting_downloads():
+            QUEUE_SETTINGS["paused"] = True
+            QUEUE_SETTINGS["order"] = resumed + [t.id for t in waiting_downloads() if t.id not in resumed]
+            save_queue_settings()
     for task in recovered:
         persist_task(task)
 
@@ -307,12 +388,80 @@ def start_background_task(kind: str, command: List[str]) -> BackgroundTask:
     return task
 
 
-def run_background_task(task: BackgroundTask) -> None:
-    task.status = "running"
-    task.started_at = now_iso()
-    task.logs.append("Iniciando tarefa: " + " ".join(task.command))
-    persist_task(task)
+def notify_download(title):
+    # NotifyIcon works without a Start Menu shortcut, including local builds.
+    script = """
+Add-Type -AssemblyName System.Windows.Forms
+$icon = New-Object System.Windows.Forms.NotifyIcon
+try {
+    $icon.Icon = [System.Drawing.SystemIcons]::Information
+    $icon.Visible = $true
+    $icon.ShowBalloonTip(5000, 'IMD', $env:IMD_NOTICE, [System.Windows.Forms.ToolTipIcon]::Info)
+    Start-Sleep -Seconds 6
+} finally { $icon.Dispose() }
+"""
     try:
+        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        subprocess.Popen([str(powershell), "-NoProfile", "-NonInteractive", "-Command", script],
+                         env={**os.environ, "IMD_NOTICE": "Download concluído: " + title[:180]},
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=subprocess.CREATE_NO_WINDOW)
+    except (KeyError, OSError, ValueError):
+        pass
+
+
+def existing_audio(audio):
+    if not audio:
+        return None
+    folder = Path(audio["audio_destination"]).expanduser().resolve()
+    url = audio["audio_url"]
+    ext = "." + audio["audio_format"]
+    try:
+        if audio["audio_provider"] == "youtube":
+            video_id = parse_qs(urlparse(url).query)["v"][0]
+            suffix = f" [{video_id}]"
+            for path in folder.iterdir():
+                if path.stem.endswith(suffix) and path.suffix.lower() == ext and path.is_file() and path.stat().st_size:
+                    return path
+        # SoundCloud links use slugs, while filenames contain numeric IDs.
+        matches = []
+        with TASK_LOCK:
+            for task in TASKS.values():
+                if task.kind != "download" or task.status != "succeeded":
+                    continue
+                if (task.progress.get("audio") or {}).get("audio_url") != url and url not in task.command:
+                    continue
+                if task.progress.get("output"):
+                    matches.append(task.progress["output"])
+                else:
+                    matches.extend(line.removeprefix("Áudio salvo: ").strip()
+                                   for line in task.logs if line.startswith("Áudio salvo: "))
+        for name in matches:
+            path = Path(name)
+            if path.parent.resolve() == folder and path.suffix.lower() == ext and path.is_file() and path.stat().st_size:
+                return path
+    except (OSError, ValueError, KeyError):
+        return None
+    return None
+
+
+def run_background_task(task: BackgroundTask) -> None:
+    try:
+        with TASK_LOCK:
+            if task.status == "canceling":
+                task.status = "canceled"
+                return
+            task.status = "running"
+            task.started_at = datetime.now().isoformat(timespec="microseconds")
+            task.logs.append("Iniciando tarefa: " + " ".join(task.command))
+            persist_task(task)
+        existing = existing_audio(task.progress.get("audio"))
+        if existing:
+            with TASK_LOCK:
+                task.progress.update(output=str(existing), existing=1)
+                task.logs.append(f"Já salvo: {existing}")
+            task.returncode = 0
+            return
         process = subprocess.Popen(
             task.command,
             cwd=ROOT_DIR,
@@ -325,28 +474,95 @@ def run_background_task(task: BackgroundTask) -> None:
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
             start_new_session=sys.platform != "win32",
         )
-        task.process = process
+        with TASK_LOCK:
+            task.process = process
+            canceled = task.status == "canceling"
+        if canceled:
+            terminate_process_tree(process)
         assert process.stdout is not None
         for line in process.stdout:
             clean_line = line.rstrip()
-            task.logs.append(clean_line)
-            update_task_progress_from_line(task, clean_line)
-            persist_task(task)
+            with TASK_LOCK:
+                task.logs.append(clean_line)
+                if task.progress.get("audio") and clean_line.startswith("Áudio salvo: "):
+                    task.progress["output"] = clean_line.removeprefix("Áudio salvo: ").strip()
+                update_task_progress_from_line(task, clean_line)
+                persist_task(task)
         task.returncode = process.wait()
-        if task.status == "canceling":
-            task.status = "canceled"
-        elif task.returncode == 0:
-            task.status = "succeeded"
-        else:
-            task.status = "failed"
-            task.logs.append(f"Tarefa terminou com codigo {task.returncode}.")
     except Exception as e:
-        task.status = "failed"
+        if task.process and task.process.poll() is None:
+            terminate_process_tree(task.process)
+            task.process.wait()
         task.logs.append(f"Falha ao executar tarefa: {e}")
     finally:
-        task.finished_at = now_iso()
-        task.process = None
+        with TASK_LOCK:
+            if task.status in ("canceling", "canceled"):
+                task.status = "canceled"
+            elif task.returncode == 0:
+                task.status = "succeeded"
+            else:
+                task.status = "failed"
+                task.logs.append(f"Tarefa terminou com codigo {task.returncode}.")
+            task.finished_at = datetime.now().isoformat(timespec="microseconds")
+            task.process = None
+            try:
+                persist_task(task)
+            finally:
+                if task.kind == "download":
+                    advance_download_queue()
+        if (sys.platform == "win32" and QUEUE_SETTINGS["notifications"] and task.kind == "download"
+                and task.status == "succeeded" and task.progress.get("title")
+                and not task.progress.get("failed") and (task.progress.get("new") or not task.progress.get("existing"))):
+            notify_download(task.progress["title"])
+
+
+def advance_download_queue():
+    # Caller holds TASK_LOCK. Reserve the slot before launching the thread.
+    if QUEUE_SETTINGS["paused"] or active_task("download"):
+        return
+    for task in waiting_downloads():
+        task.status = "pending"
+        try:
+            threading.Thread(target=run_background_task, args=(task,), daemon=True).start()
+            return
+        except RuntimeError as exc:
+            task.status = "failed"
+            task.finished_at = now_iso()
+            task.logs.append(str(exc))
+            persist_task(task)
+
+
+def enqueue_download(command, title, fmt, audio=None, list_spec=None):
+    existing = existing_audio(audio)
+    if existing:
+        return {"ok": True, "existing": existing.name}
+    with TASK_LOCK:
+        for other in TASKS.values():
+            if (other.kind == "download" and other.status in {"queued", "pending", "running"}
+                    and other.command == command):
+                return {"ok": True, "task": other.snapshot(), "duplicate": True}
+        task = BackgroundTask(id=str(uuid.uuid4()), kind="download", command=command, status="queued",
+                              started_at=datetime.now().isoformat(timespec="microseconds"),
+                              progress={"title": str(title)[:300], "format": fmt.upper()})
+        if audio:
+            task.progress["audio"] = audio
+        if list_spec:
+            task.progress["list_spec"] = list_spec
         persist_task(task)
+        TASKS[task.id] = task
+        advance_download_queue()
+        return {"ok": True, "task": task.snapshot()}
+
+
+def download_queue():
+    with TASK_LOCK:
+        current = active_task("download")
+        waiting = [t.snapshot() for t in waiting_downloads()]
+        last = max((t for t in TASKS.values() if t.kind == "download" and t.finished_at),
+                   key=lambda t: t.finished_at, default=None)
+        return {"ok": True, "current": current.snapshot() if current else None, "waiting": waiting,
+                "paused": QUEUE_SETTINGS["paused"], "notifications": QUEUE_SETTINGS["notifications"],
+                "windows": sys.platform == "win32", "last": last.id if last else None}
 
 
 def latest_task(kind: str) -> BackgroundTask | None:
@@ -511,12 +727,126 @@ def open_music_folder() -> Dict[str, Any]:
     return {"ok": True, "path": str(folder)}
 
 
+def choose_folder(initial_dir: str = "") -> Dict[str, Any]:
+    """Open a native folder picker and return the selected path without saving it."""
+    if sys.platform == "darwin":
+        result = subprocess.run(
+            ["osascript", "-e", 'POSIX path of (choose folder with prompt "Escolha a pasta para o IMD")'],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if result.returncode:
+            if "User canceled" in result.stderr:
+                return {"ok": True, "path": "", "cancelled": True}
+            raise RuntimeError("Não foi possível abrir o seletor de pastas do macOS.")
+        selected = result.stdout.strip()
+        return {"ok": True, "path": str(Path(selected)), "cancelled": not bool(selected)}
+
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+    except ImportError as exc:
+        raise RuntimeError("O seletor de pastas não está disponível nesta instalação.") from exc
+
+    initial = Path(str(initial_dir or "")).expanduser()
+    if not initial.is_dir():
+        initial = Path.home()
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        root.attributes("-topmost", True)
+        root.update()
+        selected = filedialog.askdirectory(
+            parent=root,
+            initialdir=str(initial),
+            title="Escolha a pasta para o IMD",
+            mustexist=True,
+        )
+    finally:
+        root.destroy()
+    return {"ok": True, "path": str(Path(selected)) if selected else "", "cancelled": not bool(selected)}
+
+
 def configured_music_dir() -> Path:
     config = read_yaml_file(CONFIG_FILE)
     music_dir = str((config.get("paths") or {}).get("music_dir") or "").strip()
     if not music_dir:
         raise RuntimeError("Configure paths.music_dir antes de analisar a biblioteca.")
     return Path(music_dir).expanduser().resolve()
+
+
+V2_BATCH = "library_v2"
+
+
+def latest_batch():
+    with TASK_LOCK:
+        task = latest_task(V2_BATCH)
+        return {"ok": True, "task": task.snapshot() if task else None}
+
+
+def start_library_batch():
+    root = configured_music_dir().resolve()
+    if not root.is_dir():
+        raise ValueError("Pasta da biblioteca indisponível.")
+    with TASK_LOCK:
+        if active_task(V2_BATCH):
+            return latest_batch()
+        task = BackgroundTask(id=str(uuid.uuid4()), kind=V2_BATCH, command=[],
+                              started_at=datetime.now().isoformat(timespec="microseconds"))
+        persist_task(task)
+        TASKS[task.id] = task
+        try:
+            threading.Thread(target=run_library_batch, args=(task, root), daemon=True).start()
+        except RuntimeError:
+            task.status = "failed"
+            task.finished_at = now_iso()
+            persist_task(task)
+            raise
+        return latest_batch()
+
+
+def run_library_batch(task, root):
+    try:
+        import imd_v2
+        from imd_library import database_path
+
+        database = database_path()
+        items = imd_v2.library(root, database)
+        queue = [item for item in items if not item["analyzed"]]
+        with TASK_LOCK:
+            if task.status == "pending":
+                task.status = "running"
+            task.progress = dict(total=len(queue), skipped=len(items)-len(queue),
+                                 processed=0, failed=0, current="")
+            persist_task(task)
+        for item in queue:
+            with TASK_LOCK:
+                if task.status == "canceling":
+                    break
+                task.progress["current"] = item["title"] or item["file"]
+            try:
+                path = imd_v2.local_file(root, item["file"])
+                imd_v2.analyze(path, database)
+            except Exception as exc:
+                with TASK_LOCK:
+                    task.progress["failed"] += 1
+                    task.logs.append(f'{item["file"]} — {exc}')
+            with TASK_LOCK:
+                task.progress["processed"] += 1
+                persist_task(task)
+        with TASK_LOCK:
+            task.status = "canceled" if task.status == "canceling" else "succeeded"
+    except Exception as exc:
+        with TASK_LOCK:
+            task.status = "failed"
+            task.logs.append(f"Falha na análise da biblioteca — {exc}")
+    finally:
+        with TASK_LOCK:
+            task.progress["current"] = ""
+            task.finished_at = now_iso()
+            persist_task(task)
 
 
 def start_music_analysis_task() -> Dict[str, Any]:
@@ -624,6 +954,8 @@ def spotify_check_payload(url: str) -> Dict[str, Any]:
 
 def start_conversion_task() -> Dict[str, Any]:
     with TASK_LOCK:
+        if active_task("download") or active_task(V2_BATCH):
+            return {"ok":False,"error":"Aguarde o download ou a análise em lote terminar antes da conversão."}
         current = active_task("conversion")
         if current:
             return {"ok": False, "error": "Ja existe uma conversao em andamento.", "task": current.snapshot()}
@@ -733,7 +1065,7 @@ def resolve_soundcloud_link(url: str) -> str:
     raise ValueError("O link curto redirecionou muitas vezes. Use o link completo da faixa.")
 
 
-def start_audio_download_task(options: Dict[str, Any]) -> Dict[str, Any]:
+def start_audio_download_task(options: Dict[str, Any], *, queue_title=None, prepare_only=False) -> Dict[str, Any] | list:
     url = str(options.get("audio_url") or "").strip()
     parsed = urlparse(url)
     provider = str(options.get("audio_provider") or "youtube")
@@ -771,14 +1103,26 @@ def start_audio_download_task(options: Dict[str, Any]) -> Dict[str, Any]:
     destination = str(options.get("audio_destination") or configured_music_dir()).strip()
     genre = str(options.get("audio_genre") or "").strip()
     if genre:
-        if (genre in {".", ".."} or re.search(r'[<>:"/\\|?*\x00-\x1f]', genre)
-                or genre.endswith((".", " ")) or len(genre) > 100
-                or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", genre)):
-            return {"ok": False, "error": "Use um gênero/categoria válido para uma única subpasta, sem barras ou caracteres especiais."}
-        destination = str(Path(destination) / genre)
+        genre_parts = [part.strip() for part in genre.split("/")]
+        invalid_part = any(
+            part in {"", ".", ".."}
+            or re.search(r'[<>:"/\\|?*\x00-\x1f]', part)
+            or part.endswith((".", " "))
+            or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", part)
+            for part in genre_parts
+        )
+        if invalid_part or len(genre) > 100:
+            return {"ok": False, "error": "Use categorias separadas por /, por exemplo Samples/Vozes. Evite barras no começo, no fim e caracteres especiais."}
+        destination = str(Path(destination).joinpath(*genre_parts))
     command = worker_command("--audio-url", url, "--audio-format", audio_format,
                              "--audio-destination", destination,
                              "--audio-name", str(options.get("audio_name") or "").strip())
+    if prepare_only:
+        return command
+    if queue_title is not None:
+        audio = dict(audio_url=url, audio_provider=provider, audio_format=audio_format,
+                     audio_destination=destination, audio_name=command[-1])
+        return enqueue_download(command, command[-1] or queue_title or url, audio_format, audio)
     with TASK_LOCK:
         current = active_task("download")
         if current:
@@ -821,17 +1165,17 @@ def validate_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {"ok": True, "counts": {"rows": len(normalized), "issues": len(issues)}, "issues": issues, "rows": normalized[:500]}
 
 
-def start_rows_download_task(rows: List[Dict[str, Any]], options: Dict[str, Any]) -> Dict[str, Any]:
+def start_rows_download_task(rows: List[Dict[str, Any]], options: Dict[str, Any], *, queue_title=None) -> Dict[str, Any]:
     if not rows:
         return {"ok": False, "error": "Nenhuma linha selecionada."}
     with TASK_LOCK:
-        if current := active_task("download"):
+        if queue_title is None and (current := active_task("download")):
             return {"ok": False, "error": "Já existe um download em andamento.", "task": current.snapshot()}
         import_id = str(uuid.uuid4())
         normalized = normalize_rows_for_import(rows)
         csv_path = save_import_csv(import_id, normalized)
         IMPORTS[import_id] = {"filename": "selected_rows.csv", "csv_path": str(csv_path), "counts": {"total": len(normalized)}}
-        return start_import_download_task(import_id, options)
+        return start_import_download_task(import_id, options, queue_title=queue_title)
 
 
 def start_failure_retry_task(options: Dict[str, Any]) -> Dict[str, Any]:
@@ -858,13 +1202,23 @@ def start_failure_retry_task(options: Dict[str, Any]) -> Dict[str, Any]:
     return start_rows_download_task(rows, options)
 
 
-def start_import_download_task(import_id: str, options: Dict[str, Any]) -> Dict[str, Any]:
+def start_import_download_task(import_id: str, options: Dict[str, Any], *, queue_title=None, prepare_only=False) -> Dict[str, Any] | list:
     imported = IMPORTS.get(import_id)
     csv_path = Path(imported["csv_path"]) if imported else IMPORT_DIR / f"{import_id}.csv"
     if not csv_path.exists():
         return {"ok": False, "error": "Importacao nao encontrada. Faca o preview do arquivo novamente."}
 
     command = worker_command("--input-file", str(csv_path))
+    if "list_format" in options:
+        fmt = str(options["list_format"]).lower()
+        if fmt not in {"mp3", "m4a", "wav", "flac"}:
+            return {"ok": False, "error": "Formato de lista inválido."}
+        destination = str(options.get("list_destination") or "").strip()
+        if destination and not Path(destination).expanduser().is_absolute():
+            return {"ok": False, "error": "Informe o caminho completo da pasta de destino."}
+        command.extend(["--list-format", fmt, "--list-destination",
+                        str(Path(destination).expanduser() if destination else configured_music_dir()),
+                        "--no-conversion-only"])
     if options.get("reescan_list"):
         command.append("--reescan-list")
     else:
@@ -876,6 +1230,14 @@ def start_import_download_task(import_id: str, options: Dict[str, Any]) -> Dict[
     if options.get("tagmusic") is not None:
         command.append("--tagmusic" if options.get("tagmusic") else "--no-tagmusic")
 
+    if prepare_only:
+        return command
+    if queue_title is not None:
+        saved = {k: options[k] for k in ("list_format", "reescan_list", "dry_run", "tagmusic") if k in options}
+        if "list_format" in saved:
+            saved["list_destination"] = command[command.index("--list-destination")+1]
+        return enqueue_download(command, queue_title or "Lista", str(options.get("list_format") or ""),
+                                list_spec={"id": import_id, "options": saved})
     with TASK_LOCK:
         current = active_task("download")
         if current:
@@ -892,9 +1254,27 @@ def task_payload(task_id: str) -> Dict[str, Any]:
     return {"ok": True, "task": task.snapshot()}
 
 
-def cancel_task(task_id: str) -> Dict[str, Any]:
+def cancel_task(task_id: str, *, queued_only=False) -> Dict[str, Any]:
     with TASK_LOCK:
         task = TASKS.get(task_id)
+        if queued_only and task and task.status != "queued":
+            return {"ok": False, "error": "A faixa já saiu da espera. Confira o download atual."}
+        if task and task.kind == "download":
+            if task.status == "queued":
+                task.status = "canceled"
+                task.finished_at = datetime.now().isoformat(timespec="microseconds")
+                persist_task(task)
+            elif task.status in ("pending", "running"):
+                task.status = "canceling"
+                task.logs.append("Cancelamento solicitado.")
+                persist_task(task)
+                if task.process and task.process.poll() is None:
+                    terminate_process_tree(task.process)
+            return {"ok": True, "task": task.snapshot()}
+        if task and task.kind == V2_BATCH:
+            if task.status in ("pending", "running"):
+                task.status = "canceling"
+            return {"ok": True, "task": task.snapshot()}
     if not task:
         return {"ok": False, "error": "Tarefa nao encontrada."}
     if task.status not in ("pending", "running"):
@@ -973,7 +1353,12 @@ def normalize_sheet_value(value: Any) -> str:
 
 
 def normalize_import_row(row: Dict[str, Any], index: int) -> Dict[str, Any]:
-    clean = {str(key): normalize_sheet_value(value) for key, value in row.items()}
+    aliases = {"artista":"Artista", "artist":"Artist", "música":"Música", "musica":"Musica",
+               "título":"Title", "titulo":"Title", "title":"Title", "track":"Track",
+               "gênero":"Gênero", "genero":"Genero", "genre":"Genre", "url":"URL",
+               "spotify":"Spotify", "link":"URL", "spotify playlist (link)":"Spotify Playlist (link)"}
+    clean = {aliases.get(str(key).strip().casefold(), str(key).strip()): normalize_sheet_value(value)
+             for key, value in row.items()}
     spotify_url = clean.get("Spotify Playlist (link)", "") or clean.get("Spotify", "") or clean.get("URL", "") or clean.get("Url", "")
     artist = clean.get("Artista", "") or clean.get("Artist", "")
     title = clean.get("Musica", "") or clean.get("Música", "") or clean.get("Title", "") or clean.get("Track", "")
@@ -1004,8 +1389,8 @@ def parse_txt_import(text: str) -> List[Dict[str, Any]]:
             continue
         if "open.spotify.com/" in value:
             row = {"Spotify Playlist (link)": value}
-        elif " - " in value:
-            artist, title = value.split(" - ", 1)
+        elif re.search(r"\s+[-–—]\s+", value):
+            artist, title = re.split(r"\s+[-–—]\s+", value, maxsplit=1)
             row = {"Artista": artist.strip(), "Musica": title.strip()}
         else:
             row = {"Musica": value}
@@ -1013,14 +1398,18 @@ def parse_txt_import(text: str) -> List[Dict[str, Any]]:
     return rows
 
 
-def parse_import_file(filename: str, content: bytes) -> Dict[str, Any]:
+def parse_import_file(filename: str, content: bytes, *, preview_only=False) -> Dict[str, Any]:
     suffix = Path(filename).suffix.lower()
     if suffix == ".txt":
         rows = parse_txt_import(content.decode("utf-8-sig"))
         columns = ["Artista", "Musica", "Spotify Playlist (link)"]
     elif suffix == ".csv":
         text = content.decode("utf-8-sig")
-        reader = csv.DictReader(StringIO(text))
+        try:
+            delimiter = csv.Sniffer().sniff(text[:8192], delimiters=",;\t").delimiter
+        except csv.Error:
+            delimiter = ","
+        reader = csv.DictReader(StringIO(text), delimiter=delimiter)
         columns = reader.fieldnames or []
         rows = [normalize_import_row(row, index) for index, row in enumerate(reader)]
     elif suffix == ".xlsx":
@@ -1031,6 +1420,8 @@ def parse_import_file(filename: str, content: bytes) -> Dict[str, Any]:
     else:
         raise ValueError("Formato nao suportado. Use txt, csv ou xlsx.")
 
+    if preview_only:
+        return {"ok": True, "rows": [{k: r[k] for k in ("artist", "title", "genre", "spotify_url")} for r in rows]}
     import_id = str(uuid.uuid4())
     csv_path = save_import_csv(import_id, rows)
     counts = {"total": len(rows), "playlist": 0, "artist": 0, "manual": 0, "empty": 0}
@@ -1153,8 +1544,60 @@ def load_sheet_preview(limit: int = 300) -> Dict[str, Any]:
 class AppHandler(BaseHTTPRequestHandler):
     server_version = "IMDLocal/0.1"
 
-    def do_GET(self) -> None:
+    def reject_untrusted_local_request(self):
         parsed = urlparse(self.path)
+        if not parsed.path.startswith("/api/"):
+            return False
+        host = str(self.headers.get("Host") or "").strip().lower()
+        allowed = {"localhost", "127.0.0.1", "[::1]"}
+        host_name = host.rsplit(":",1)[0] if host.count(":")==1 else host
+        if host_name not in allowed:
+            self.send_json({"ok":False,"error":"Acesso local não autorizado."},status=403)
+            return True
+        origin = str(self.headers.get("Origin") or "").strip()
+        if origin:
+            parsed_origin = urlparse(origin)
+            try:
+                port_ok = parsed_origin.port in (None, self.server.server_port)
+            except ValueError:
+                port_ok = False
+            if parsed_origin.scheme != "http" or parsed_origin.hostname not in {"localhost","127.0.0.1","::1"} or not port_ok:
+                self.send_json({"ok":False,"error":"Origem não autorizada."},status=403)
+                return True
+        fetch_site = str(self.headers.get("Sec-Fetch-Site") or "").lower()
+        if fetch_site in {"cross-site","none"}:
+            self.send_json({"ok":False,"error":"Origem não autorizada."},status=403)
+            return True
+        return False
+
+    def do_GET(self) -> None:
+        if self.reject_untrusted_local_request():
+            return
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/v2/downloads":
+            return self.send_json(download_queue())
+        if parsed.path == "/api/v2/batch":
+            return self.send_json(latest_batch())
+        if parsed.path in {"/v2", "/v2/"}:
+            return self.serve_static("/v2/index.html")
+        if parsed.path in {"/api/v2/library", "/api/v2/audio", "/api/v2/cover"}:
+            import imd_v2
+            try:
+                root = configured_music_dir()
+                if parsed.path.endswith("/library"):
+                    from imd_library import database_path, playlist_names
+                    items = imd_v2.library(root, database_path())
+                    return self.send_json({"ok": True, "items": items, "playlists": playlist_names(root, database_path())})
+                name = parse_qs(parsed.query).get("file", [""])[0]
+                path = imd_v2.local_file(root, name)
+                if parsed.path.endswith("/cover"):
+                    from imd_library import serve_cover
+                    return serve_cover(self, path)
+                return imd_v2.serve_audio(self, path)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return
+            except (ValueError, OSError, RuntimeError):
+                return self.send_json({"ok": False, "error": "Confira a pasta e o arquivo na biblioteca."}, status=404)
         if parsed.path == "/api/health":
             self.send_json({"ok": True, "app": "imd-insane-music-downloader"})
             return
@@ -1198,17 +1641,130 @@ class AppHandler(BaseHTTPRequestHandler):
         self.serve_static(parsed.path)
 
     def do_POST(self) -> None:
-        parsed = urlparse(self.path)
-        origin = str(self.headers.get("Origin") or "").strip()
-        if origin and urlparse(origin).hostname not in {"127.0.0.1", "localhost", "::1"}:
-            self.send_json({"ok": False, "error": "Origem externa nao autorizada."}, status=403)
+        if self.reject_untrusted_local_request():
             return
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/v2/queue":
+            try:
+                return self.send_json(change_queue(self.read_json_body()))
+            except (ValueError, OSError) as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, status=400)
+        if parsed.path == "/api/v2/downloads":
+            try:
+                payload = self.read_json_body()
+                options = payload.get("options") or {}
+                title = str(payload.get("title") or "")
+                if not isinstance(options, dict):
+                    raise ValueError("Opções inválidas.")
+                if "rows" in payload:
+                    result = start_rows_download_task(payload["rows"], options, queue_title=title)
+                else:
+                    result = start_audio_download_task(options, queue_title=title)
+                return self.send_json(result, status=200 if result.get("ok") else 400)
+            except Exception as exc:
+                return self.send_json({"ok": False, "error": format_error(exc)}, status=400)
+        if parsed.path == "/api/v2/batch":
+            try:
+                self.read_json_body()
+                return self.send_json(start_library_batch())
+            except (OSError, ValueError, RuntimeError) as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, status=400)
+        if parsed.path == "/api/v2/list":
+            try:
+                if self.headers.get("Content-Type", "").startswith("multipart/form-data"):
+                    name, content = self.read_multipart_file("file", MAX_UPLOAD_BODY_BYTES)
+                else:
+                    import imd_v2
+                    name = "planilha.csv"
+                    content = imd_v2.google_csv(self.read_json_body().get("url"), MAX_UPLOAD_BODY_BYTES)
+                return self.send_json(parse_import_file(name, content, preview_only=True))
+            except requests.RequestException:
+                return self.send_json({"ok": False, "error": "Não consegui abrir a planilha. Confira o acesso pelo link ou envie o arquivo."}, status=400)
+            except UnicodeDecodeError:
+                return self.send_json({"ok": False, "error": "Salve o arquivo como UTF-8 e tente novamente."}, status=400)
+            except ValueError as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, status=400)
+            except Exception:
+                return self.send_json({"ok": False, "error": "Não foi possível ler a lista. Confira o formato do arquivo."}, status=400)
+        if parsed.path == "/api/v2/clip/export":
+            import imd_v2
+            try:
+                payload = self.read_json_body()
+                result = imd_v2.export_clip(configured_music_dir(), payload.get("file"),
+                                            payload.get("start"), payload.get("end"))
+                return self.send_json({"ok":True,**result})
+            except (ValueError,RuntimeError,OSError) as exc:
+                return self.send_json({"ok":False,"error":str(exc)},status=400)
+        if parsed.path == "/api/v2/collection":
+            import imd_library
+            import imd_v2
+            try:
+                payload = self.read_json_body()
+                root = configured_music_dir()
+                action = payload.get("action")
+                database = imd_library.database_path()
+                if action in {"rename", "delete"}:
+                    replacement = payload.get("replacement", "") if action == "rename" else None
+                    if action == "rename" and not isinstance(replacement, str):
+                        raise ValueError("Informe um nome válido.")
+                    imd_library.manage_playlist(root, database, payload.get("name"), replacement)
+                    return self.send_json({"ok": True})
+                if action == "duplicates":
+                    return self.send_json({"ok": True, "groups": imd_library.duplicates(root)})
+                files = payload.get("files")
+                if not isinstance(files, list) or not files or not all(isinstance(f, str) for f in files):
+                    raise ValueError("Selecione as faixas.")
+                paths = [imd_v2.local_file(root, f) for f in files]
+                if action == "reveal":
+                    if sys.platform == "win32":
+                        subprocess.Popen(["explorer.exe", "/select,", str(paths[0])])
+                    elif sys.platform == "darwin":
+                        subprocess.Popen(["open", "-R", str(paths[0])])
+                    else:
+                        subprocess.Popen(["xdg-open", str(paths[0].parent)])
+                elif action == "organize":
+                    if any(root / f != path or (root / f).is_symlink() for f,path in zip(files,paths)):
+                        raise ValueError("Não é possível mover atalhos.")
+                    if active_task(V2_BATCH) or active_task("download"):
+                        raise ValueError("Aguarde o fim da análise ou download antes de mover arquivos.")
+                    result = imd_library.organize(root, paths, database, payload.get("confirmed"))
+                    return self.send_json({"ok": True, **result})
+                else:
+                    imd_library.update_selection(root, paths, database, action, payload.get("name"), payload.get("fields"))
+                return self.send_json({"ok": True})
+            except Exception as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, status=400)
+        if parsed.path in {"/api/v2/search", "/api/v2/analyze", "/api/v2/metadata"}:
+            import imd_v2
+            try:
+                payload = self.read_json_body()
+                if parsed.path.endswith("/search"):
+                    return self.send_json(imd_v2.search(payload.get("query")))
+                path = imd_v2.local_file(configured_music_dir(), str(payload.get("file", "")))
+                from imd_library import database_path, save_edits
+                if parsed.path.endswith("/metadata"):
+                    save_edits(path, payload.get("fields"), database_path())
+                    return self.send_json({"ok": True})
+                return self.send_json({"ok": True, "analysis": imd_v2.analyze(path, database_path())})
+            except ValueError as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, status=400)
+            except Exception:
+                message = "Não foi possível concluir a busca. Confira a conexão e tente novamente." if parsed.path.endswith("/search") else "Não foi possível analisar este arquivo."
+                return self.send_json({"ok": False, "error": message}, status=502)
         if parsed.path == "/api/config":
             try:
                 payload = self.read_json_body()
                 result = save_config(payload.get("config"))
                 status = 200 if result.get("ok") else 400
                 self.send_json(result, status=status)
+            except Exception as e:
+                self.send_json({"ok": False, "error": str(e)}, status=500)
+            return
+        if parsed.path == "/api/folder/choose":
+            try:
+                payload = self.read_json_body()
+                result = choose_folder(str(payload.get("initial") or ""))
+                self.send_json(result)
             except Exception as e:
                 self.send_json({"ok": False, "error": str(e)}, status=500)
             return
@@ -1257,7 +1813,7 @@ class AppHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json({"ok": False, "error": format_error(e)}, status=500)
             return
-        if parsed.path in ("/api/youtube/connect-chrome", "/api/youtube/window"):
+        if parsed.path in ("/api/youtube/connect-chrome", "/api/youtube/window", "/api/youtube/disconnect"):
             if self.headers.get("X-IMD-Action") != "connect-youtube":
                 self.send_json({"ok": False, "error": "Abra a conexão pelo painel."}, status=403)
                 return
@@ -1265,6 +1821,13 @@ class AppHandler(BaseHTTPRequestHandler):
                 with TASK_LOCK:
                     if parsed.path.endswith("/window"):
                         result = youtube_window_status(self.headers.get("X-IMD-Window"))
+                    elif parsed.path.endswith("/disconnect"):
+                        if YOUTUBE_WINDOW and YOUTUBE_WINDOW[1].poll() is None:
+                            return self.send_json({"ok":False,"error":"Feche primeiro a janela do YouTube aberta pelo IMD."},status=409)
+                        profile=youtube_session_dir()
+                        if profile.exists():
+                            shutil.rmtree(profile)
+                        result={"ok":True}
                     else:
                         result = open_youtube_session()
                 self.send_json(result)
@@ -1325,7 +1888,11 @@ class AppHandler(BaseHTTPRequestHandler):
             return
         if parsed.path.startswith("/api/tasks/") and parsed.path.endswith("/cancel"):
             task_id = parsed.path.split("/")[-2]
-            result = cancel_task(task_id)
+            try:
+                payload = self.read_json_body() if self.headers.get("Content-Length", "0") != "0" else {}
+            except ValueError as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, status=400)
+            result = cancel_task(task_id, queued_only=payload.get("queued_only") is True)
             self.send_json(result, status=200 if result.get("ok") else 404)
             return
         if parsed.path == "/api/import/preview":
@@ -1397,7 +1964,11 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store, max-age=0")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if rel_path == "v2/index.html":
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        else:
+            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.end_headers()
         self.wfile.write(body)
 

@@ -124,7 +124,11 @@ def test_docker_entrypoint_exists():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
     assert "main.py" not in dockerfile
-    assert 'CMD ["python", "/app/music_downloader.py"]' in dockerfile
+    assert 'CMD ["python", "imd_launcher.py", "--no-browser", "--host", "0.0.0.0", "--port", "8765"]' in dockerfile
+    for module in ("app_server.py", "imd_paths.py", "imd_library.py", "imd_music.py", "imd_v2.py", "row_selection.py"):
+        assert module in dockerfile
+    assert "COPY web ./web" in dockerfile
+    assert "config.yaml" in (ROOT / ".dockerignore").read_text(encoding="utf-8")
 
 
 def test_pages_documents_smart_app_control_troubleshooting():
@@ -191,5 +195,15 @@ def test_release_versions_follow_tag_on_both_platforms():
     for name in ("build-msi.yml", "build-macos.yml"):
         source = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
         assert "Set version from release tag" in source
-        assert 'PRODUCT_VERSION={tag[1:]}' in source
+        assert 'product_version = ".".join(match.group(i) for i in (1, 2, 3))' in source
+        assert 'PRODUCT_VERSION={product_version}' in source
+        assert 'RELEASE_VERSION={tag[1:]}' in source
+        assert r'v(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?' in source
         assert "PRODUCT_VERSION: 0.1." not in source
+
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "prerelease: ${{ contains(github.ref_name, '-') }}" in release
+    installer = (ROOT / "packaging" / "IMDInstaller.iss").read_text(encoding="utf-8")
+    wix = (ROOT / "packaging" / "Product.wxs").read_text(encoding="utf-8")
+    assert 'MyAppVersion GetEnv("RELEASE_VERSION")' in installer
+    assert 'AllowSameVersionUpgrades="yes"' in wix
