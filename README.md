@@ -11,7 +11,7 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 [Site e manual](https://imd.vemcompy.tec.br/) · [Baixar para Windows](https://github.com/rafabios/imd/releases/latest/download/IMD-Insane-Music-Downloader-latest-Setup.exe) · [Baixar para macOS](https://github.com/rafabios/imd/releases/latest) · [Todas as releases](https://github.com/rafabios/imd/releases)
 
-[Conhecer o IMD V2 — Alpha 7](https://imd.vemcompy.tec.br/#v2)
+[Conhecer o IMD V2 — Alpha 8](https://imd.vemcompy.tec.br/#v2)
 
 </div>
 
@@ -26,21 +26,22 @@ Painel local para importar listas, localizar faixas, baixar áudio, converter fo
 
 [Histórico de versões](CHANGELOG.md) · [Arquivos da v1.3.1](https://github.com/rafabios/imd/releases/tag/v1.3.1)
 
-## IMD V2 — Alpha 7
+## IMD V2 — Alpha 8
 
-A V2 Alpha 7 está disponível para download como versão experimental, separada da versão estável v1.3.1. Ela reúne downloads por link ou busca, player integrado, análise de áudio e biblioteca em um fluxo mais simples.
+A V2 Alpha 8 está disponível para download como versão experimental, separada da versão estável v1.3.1. Ela reúne downloads por link ou busca, player integrado, análise de áudio e biblioteca em um fluxo mais simples.
 
-Na Alpha 7, a V2 inclui:
+Na Alpha 8, a V2 inclui:
 
 - busca de faixas no YouTube e player integrado;
 - forma de onda, repetição A–B, BPM e tonalidade, com visualização tradicional ou roda Camelot;
 - análises salvas, análise da biblioteca em lote e fila de downloads processada em segundo plano enquanto o IMD continua aberto;
 - edição de metadados da biblioteca, presets para Vozes, Samples e Músicas, configurações de download e conversão de áudio;
+- seleção de pasta em uma janela do sistema e categorias que podem criar subpastas, como `Vozes/Femininas`;
 - sessão do YouTube em um perfil próprio do Chrome, sem substituir o navegador pessoal.
 
-**Baixe a Alpha 7:** [Windows Setup.exe](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7-Setup.exe) · [Windows MSI](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7.msi) · [macOS Apple Silicon](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7-macOS-Apple-Silicon.dmg) · [macOS Intel](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.7/IMD-Insane-Music-Downloader-2.0.0-alpha.7-macOS-Intel.dmg) · [Release e checksums](https://github.com/rafabios/imd/releases/tag/v2.0.0-alpha.7).
+**Baixe a Alpha 8:** [Windows Setup.exe](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.8/IMD-Insane-Music-Downloader-2.0.0-alpha.8-Setup.exe) · [Windows MSI](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.8/IMD-Insane-Music-Downloader-2.0.0-alpha.8.msi) · [macOS Apple Silicon](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.8/IMD-Insane-Music-Downloader-2.0.0-alpha.8-macOS-Apple-Silicon.dmg) · [macOS Intel](https://github.com/rafabios/imd/releases/download/v2.0.0-alpha.8/IMD-Insane-Music-Downloader-2.0.0-alpha.8-macOS-Intel.dmg) · [Release e checksums](https://github.com/rafabios/imd/releases/tag/v2.0.0-alpha.8).
 
-O pacote Linux ainda não está disponível para a Alpha 7.
+O pacote Linux ainda não está disponível para a Alpha 8.
 
 Como é uma versão alpha, pode conter bugs e ainda não substitui a v1.3.1 estável. Para abrir a interface usando o código-fonte, siga **Executar pelo código-fonte** e acesse `http://127.0.0.1:8765/v2/` depois que o IMD iniciar. O código está na [branch codex/v2](https://github.com/rafabios/imd/tree/codex/v2); o [plano da V2](PLANO-V2.md) registra recursos e próximos passos.
 
