@@ -727,6 +727,48 @@ def open_music_folder() -> Dict[str, Any]:
     return {"ok": True, "path": str(folder)}
 
 
+def choose_folder(initial_dir: str = "") -> Dict[str, Any]:
+    """Open a native folder picker and return the selected path without saving it."""
+    if sys.platform == "darwin":
+        result = subprocess.run(
+            ["osascript", "-e", 'POSIX path of (choose folder with prompt "Escolha a pasta para o IMD")'],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if result.returncode:
+            if "User canceled" in result.stderr:
+                return {"ok": True, "path": "", "cancelled": True}
+            raise RuntimeError("Não foi possível abrir o seletor de pastas do macOS.")
+        selected = result.stdout.strip()
+        return {"ok": True, "path": str(Path(selected)), "cancelled": not bool(selected)}
+
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+    except ImportError as exc:
+        raise RuntimeError("O seletor de pastas não está disponível nesta instalação.") from exc
+
+    initial = Path(str(initial_dir or "")).expanduser()
+    if not initial.is_dir():
+        initial = Path.home()
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        root.attributes("-topmost", True)
+        root.update()
+        selected = filedialog.askdirectory(
+            parent=root,
+            initialdir=str(initial),
+            title="Escolha a pasta para o IMD",
+            mustexist=True,
+        )
+    finally:
+        root.destroy()
+    return {"ok": True, "path": str(Path(selected)) if selected else "", "cancelled": not bool(selected)}
+
+
 def configured_music_dir() -> Path:
     config = read_yaml_file(CONFIG_FILE)
     music_dir = str((config.get("paths") or {}).get("music_dir") or "").strip()
@@ -1061,11 +1103,17 @@ def start_audio_download_task(options: Dict[str, Any], *, queue_title=None, prep
     destination = str(options.get("audio_destination") or configured_music_dir()).strip()
     genre = str(options.get("audio_genre") or "").strip()
     if genre:
-        if (genre in {".", ".."} or re.search(r'[<>:"/\\|?*\x00-\x1f]', genre)
-                or genre.endswith((".", " ")) or len(genre) > 100
-                or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", genre)):
-            return {"ok": False, "error": "Use um gênero/categoria válido para uma única subpasta, sem barras ou caracteres especiais."}
-        destination = str(Path(destination) / genre)
+        genre_parts = [part.strip() for part in genre.split("/")]
+        invalid_part = any(
+            part in {"", ".", ".."}
+            or re.search(r'[<>:"/\\|?*\x00-\x1f]', part)
+            or part.endswith((".", " "))
+            or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", part)
+            for part in genre_parts
+        )
+        if invalid_part or len(genre) > 100:
+            return {"ok": False, "error": "Use categorias separadas por /, por exemplo Samples/Vozes. Evite barras no começo, no fim e caracteres especiais."}
+        destination = str(Path(destination).joinpath(*genre_parts))
     command = worker_command("--audio-url", url, "--audio-format", audio_format,
                              "--audio-destination", destination,
                              "--audio-name", str(options.get("audio_name") or "").strip())
@@ -1709,6 +1757,14 @@ class AppHandler(BaseHTTPRequestHandler):
                 result = save_config(payload.get("config"))
                 status = 200 if result.get("ok") else 400
                 self.send_json(result, status=status)
+            except Exception as e:
+                self.send_json({"ok": False, "error": str(e)}, status=500)
+            return
+        if parsed.path == "/api/folder/choose":
+            try:
+                payload = self.read_json_body()
+                result = choose_folder(str(payload.get("initial") or ""))
+                self.send_json(result)
             except Exception as e:
                 self.send_json({"ok": False, "error": str(e)}, status=500)
             return

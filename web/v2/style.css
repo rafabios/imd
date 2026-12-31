@@ -571,5 +571,6 @@ pre{max-height:200px;white-space:pre-wrap;overflow:auto}
 #conversion-progress{width:100%;accent-color:var(--accent);margin-top:8px}
 #conversion-status,#settings-message,#youtube-session-status{font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;margin-top:10px}
 #settings .box .go{margin:6px 8px 6px 0;padding:10px 14px}
+#settings .box>.chip,#options>.chip{margin:0 0 10px;padding:9px 12px}
 #settings-disconnect-youtube{margin-top:8px}
 @media(max-width:640px){.preset-grid{grid-template-columns:1fr 1fr}.conversion-formats select{width:100%}}

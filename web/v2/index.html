@@ -90,11 +90,12 @@
         <div class="chips">
           <span id="source">YouTube</span>
           <select id="format" aria-label="Formato"><option>MP3</option><option>WAV</option><option>FLAC</option><option>M4A</option></select>
-          <input id="genre" aria-label="Gênero ou categoria" placeholder="Gênero / categoria" maxlength="100">
+          <input id="genre" aria-label="Gênero ou categoria" placeholder="Gênero / subpasta (ex.: Vozes/Femininas)" maxlength="100">
           <button class="chip" type="button" id="folder" aria-expanded="false">Pasta e nome</button>
         </div>
         <div id="options" hidden>
           <label>Salvar na pasta<input id="dest" placeholder="Pasta da biblioteca"></label>
+          <button class="chip" type="button" id="choose-dest">Escolher pasta…</button>
           <label>Nome opcional<input id="filename" placeholder="Usar título original" maxlength="120"></label>
         </div>
         <div id="msg" role="status"></div>
@@ -184,6 +185,7 @@
         <div class="box">
           <h2>Downloads</h2>
           <label>Pasta padrão<input id="settings-music-dir" autocomplete="off"></label>
+          <button class="chip" type="button" id="choose-music-dir">Escolher pasta…</button>
           <label>Formato padrão<select id="settings-format"><option>MP3</option><option>WAV</option><option>FLAC</option><option>M4A</option></select></label>
           <button class="go" id="save-settings">Salvar preferências</button>
           <button class="chip" id="reset">Restaurar padrões</button>
@@ -208,6 +210,7 @@
           <h2>Converter áudio</h2>
           <p>Converte os arquivos da pasta escolhida. O arquivo original é mantido até o novo áudio passar na verificação.</p>
           <label>Pasta<input id="conversion-folder" autocomplete="off"></label>
+          <button class="chip" type="button" id="choose-conversion-folder">Escolher pasta…</button>
           <div class="conversion-formats">
             <label>De<select id="conversion-source"></select></label>
             <label>Para<select id="conversion-target"></select></label>

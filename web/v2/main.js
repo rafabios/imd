@@ -116,8 +116,9 @@ function preferences(save) {
   }
 }
 function defaults(saved={}) {
-  $("dest").placeholder = config.paths.music_dir;
-  $("root").textContent = config.paths.music_dir;
+  const musicDir = displayPath(config.paths.music_dir);
+  $("dest").placeholder = musicDir;
+  $("root").textContent = musicDir;
   $("dest").value = saved.dest || "";
   $("genre").value = saved.genre || "";
   $("format").value = saved.format || String(config.audio?.format || "MP3").toUpperCase();
@@ -126,6 +127,10 @@ function defaults(saved={}) {
   $("list-dest").placeholder=$("dest").placeholder;
   $("list-dest").value=$("dest").value;
   preferences(false);
+}
+function displayPath(path) {
+  const value=String(path||"");
+  return /^[a-z]:\//i.test(value) ? value.replaceAll("/","\\") : value;
 }
 for (const id of ["dest","format","genre"]) $(id).oninput=()=>{
   if(id!=="genre") $("list-"+id).value=$(id).value;
@@ -1334,9 +1339,9 @@ async function saveApplicationConfig(next,notice){
  finally{$("save-settings").disabled=false}
 }
 async function initAlpha7Settings(){
- $("settings-music-dir").value=config.paths.music_dir;
+ $("settings-music-dir").value=displayPath(config.paths.music_dir);
  $("settings-format").value=String(config.audio?.format||"mp3").toUpperCase();
- $("conversion-folder").value=config.conversion?.music_dir||config.paths.music_dir;
+ $("conversion-folder").value=displayPath(config.conversion?.music_dir||config.paths.music_dir);
  $("conversion-delete").checked=!!config.conversion?.delete_source;
  const types=["MP3","M4A","WAV","FLAC","OGG","OPUS","AAC"];
  for(const id of ["conversion-source","conversion-target"])
@@ -1347,16 +1352,39 @@ async function initAlpha7Settings(){
  await syncConversion();
  pollConversion();
 }
-$("save-settings").onclick=async()=>{
+async function chooseFolder(initial, onSelected){
+ const result=await api("folder/choose",{initial});
+ if(result.path)await onSelected(result.path);
+}
+$("choose-dest").onclick=async()=>{
+ const button=$("choose-dest");button.disabled=true;
+ try{await chooseFolder($("dest").value||$("dest").placeholder,async path=>{$("dest").value=path;preferences(true)})}
+ catch(err){message(err.message)}finally{button.disabled=false}
+};
+$("choose-music-dir").onclick=async()=>{
+ const button=$("choose-music-dir");button.disabled=true;
+ try{await chooseFolder($("settings-music-dir").value,async path=>{$("settings-music-dir").value=path;await saveDefaultSettings()})}
+ catch(err){$("settings-message").textContent=err.message}finally{button.disabled=false}
+};
+$("choose-conversion-folder").onclick=async()=>{
+ const button=$("choose-conversion-folder");button.disabled=true;
+ try{await chooseFolder($("conversion-folder").value,async path=>{$("conversion-folder").value=path;await saveConversionSettings()})}
+ catch(err){$("conversion-status").textContent=err.message}finally{button.disabled=false}
+};
+async function saveDefaultSettings(){
  const folder=$("settings-music-dir").value.trim();
  if(!folder)return $("settings-message").textContent="Informe a pasta.";
  const next=structuredClone(config);
  next.paths.music_dir=folder;
  next.audio.format=$("settings-format").value.toLowerCase();
  if(await saveApplicationConfig(next,"Preferências salvas no IMD.")){
-  $("dest").value="";$("dest").placeholder=folder;$("list-dest").value="";$("list-dest").placeholder=folder;
-  preferences(true);loadTracks()
+  const shown=displayPath(folder);
+  $("dest").value="";$("dest").placeholder=shown;$("list-dest").value="";$("list-dest").placeholder=shown;
+  $("root").textContent=shown;preferences(true);loadTracks()
  }
+}
+$("save-settings").onclick=async()=>{
+ await saveDefaultSettings();
 };
 document.querySelectorAll("[data-preset]").forEach(el=>el.onclick=()=>{
  const choice=presetValues[el.dataset.preset];
