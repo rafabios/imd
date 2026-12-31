@@ -320,6 +320,32 @@ h3 {
   line-height: 1.55;
 }
 
+.v2-preview {
+  padding: 48px clamp(18px, 4vw, 52px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 28px;
+  background:
+    radial-gradient(circle at 92% 0%, rgba(255, 178, 46, 0.18), transparent 330px),
+    linear-gradient(125deg, #142738, #202334 68%, #322440);
+  color: #f7f9fb;
+  box-shadow: 0 22px 54px rgba(22, 36, 51, 0.18);
+}
+
+.v2-preview .section-heading .eyebrow { color: #ffd17c; }
+.v2-preview .section-heading > p:last-child { color: #c6d0da; }
+.v2-preview .feature-card {
+  min-height: 195px;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow: none;
+}
+.v2-preview .feature-card h3 { color: #fff; }
+.v2-preview .feature-card p { color: #c6d0da; }
+.v2-preview .feature-card::before { background: linear-gradient(90deg, #ffc04b, #f27b55); }
+.v2-preview-actions { display: flex; align-items: center; gap: 20px; margin-top: 24px; }
+.v2-preview-actions p { margin: 0; color: #c6d0da; font-size: 14px; line-height: 1.55; }
+.v2-preview-actions .primary-button { flex: none; }
+
 .install-section {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(320px, 1.1fr);
@@ -583,6 +609,8 @@ h3 {
   .manual-card-wide {
     grid-column: auto;
   }
+
+  .v2-preview-actions { align-items: stretch; flex-direction: column; }
 }
 
 @media (max-width: 640px) {
